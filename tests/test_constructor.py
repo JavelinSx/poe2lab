@@ -51,7 +51,7 @@ def test_the_levelling_stages_and_a_stage_worked_out():
     info = constructor.leveling_info(e)
     act2 = next(s for s in info["stages"] if s["key"] == "act2")
     # the campaign's fixed rewards by the act's end: Beira's cold, the Sisters' lightning
-    assert act2["level"] == 32 and act2["points"] == 31 and act2["questRes"] == {"cold": 10, "lightning": 10}
+    assert act2["level"] == 30 and act2["points"] == 29 and act2["questRes"] == {"cold": 10, "lightning": 10}
     assert info["gemLevels"]["Rage I"] == 1
     notables = [n for n in e.allocated_nodes() if n["type"] == "Notable" and not n["ascendancy"]][:2]
     r = constructor.check_stage(e, 32, [["gem:Maul", "support:Rage I"]], ["unique:Amor Mandragora"],

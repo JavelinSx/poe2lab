@@ -11,9 +11,10 @@ BASE_MONSTER_CRIT_BONUS = 30  # data.monsterConstants.base_critical_hit_damage_b
 
 MAPS_LEVEL = 65  # the first waystone tier; the campaign's areas are below it
 # The campaign by character level (area level ~ character level while levelling): the game's area levels per act
-# (WorldAreas, patch 0.5: act 1 up to 15, act 2 up to 32, act 3 up to 45, act 4 up to 53, interludes 54-64) and
+# (WorldAreas, patch 0.5: act 1 up to 15, act 2 up to 32, act 3 up to 45, act 4 up to 53, interludes 54-64; act 2 to
+# 30 as the player levels through it, act 3 from 31) and
 # the elemental resistance penalty PoB applies after each act (its Configuration option, down to -60% on maps).
-CAMPAIGN = [(15, "act1", 0), (32, "act2", -10), (45, "act3", -20), (53, "act4", -30), (64, "interlude", -40)]
+CAMPAIGN = [(15, "act1", 0), (30, "act2", -10), (45, "act3", -20), (53, "act4", -30), (64, "interlude", -40)]
 
 
 @dataclass

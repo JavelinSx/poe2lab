@@ -21,7 +21,7 @@ _STARTER = re.compile(r"стартер|старт|starter|leveling|levelling|к�
 _LEVEL = re.compile(r"(?:level\s*|^)(\d+)", re.I)
 _ACT = re.compile(r"\bact\s*(\d)", re.I)
 # a step named by its part of the game: the level it starts at (poe2lab.analysis.leveling.stages)
-ACT_LEVELS = {1: 1, 2: 16, 3: 33, 4: 46, 5: 54}
+ACT_LEVELS = {1: 1, 2: 16, 3: 31, 4: 46, 5: 54}  # an act's first level (threats.CAMPAIGN)
 _INTERLUDE, _MAPS = re.compile(r"interlude", re.I), re.compile(r"maps", re.I)
 _ENDGAME = re.compile(r"endgame|engame", re.I)  # past levelling: not a starter's step
 TIP_KINDS = {"leveling", "start", "order"}
