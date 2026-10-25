@@ -24,6 +24,9 @@ SHORTLIST = 6  # skills of a theme given supports (the best by their bare damage
 PACKAGE = 3  # skills in a theme's links at most
 THIRD_SHARE = 0.25  # a third skill only if it deals this share of the first's damage
 NOT_LINKS = {"Travel", "Movement"}  # a dash or a leap: not what a levelling character's links are built on
+# a druid's forms: a skill of one is used in it, so its links are the form's (a bear's Rampage charges - its damage,
+# not a dash); one form at a time, so the theme is the form, whatever element the skill deals
+FORMS = {"Bear": "bear", "Wolf": "wolf", "Wyvern": "wyvern"}
 AILMENTS = {"bleed": "BleedDPS", "poison": "PoisonDPS", "ignite": "IgniteDPS"}
 ELEMENTS = ("Physical", "Fire", "Cold", "Lightning", "Chaos")
 WEAPON_SLOT = "Weapon 1"
@@ -42,6 +45,11 @@ def _base_for(bases: list[dict], kind: tuple[str, str], level: int) -> str | Non
     fit = [b for b in bases if not b.get("hidden") and b["type"] == kind[0] and (b.get("subType") or "") == kind[1]
            and (b.get("level") or 0) <= level]
     return max(fit, key=lambda b: (b.get("level") or 0, b["name"]))["name"] if fit else None
+
+
+def form_of(gem: dict) -> str | None:
+    """The druid's form a skill is used in (FORMS), or None."""
+    return next((FORMS[t] for t in gem.get("types") or [] if t in FORMS), None)
 
 
 def theme_of(out: dict) -> str | None:
@@ -123,7 +131,7 @@ def run(ctx: dict, workers: int = WORKERS, chosen: list[str] | None = None) -> d
     spells = chosen is None or SPELLS in chosen
     tries = []
     for g in catalog:
-        if g["support"] or (_gem_level(g) or 99) > level or set(g["types"]) & NOT_LINKS:
+        if g["support"] or (_gem_level(g) or 99) > level or (set(g["types"]) & NOT_LINKS and not form_of(g)):
             continue
         kinds = [w for w in g["weapons"] if weapons.get(w)]
         if not g["weapons"] and spells:
@@ -157,7 +165,8 @@ def run(ctx: dict, workers: int = WORKERS, chosen: list[str] | None = None) -> d
         try:
             e.set_main_skill(group, 1)
             out = e.what_if(config=config)
-            return {"weapon": weapon, "base": base, "gem": g, "level": lv, "theme": theme_of(out),
+            theme = theme_of(out)
+            return {"weapon": weapon, "base": base, "gem": g, "level": lv, "theme": theme and (form_of(g) or theme),
                     "dps": out.get("CombinedDPS") or 0.0}
         finally:
             _drop(e, group)

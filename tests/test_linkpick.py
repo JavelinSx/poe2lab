@@ -32,3 +32,9 @@ def test_the_weapons_offered_are_those_the_level_wears_and_spells():
              {"name": "Gnarled Staff", "type": "Staff", "subType": "", "level": 1}]
     got = {o["type"]: o["base"] for o in linkpick.weapon_options({"level": 35, "bases": bases})}
     assert got == {"Bow": "Long Bow", "spell": "Gnarled Staff"}  # the spear is not worn yet at 35
+
+
+def test_a_druid_s_form_is_its_skills_theme():
+    assert linkpick.form_of({"types": ["Attack", "Bear", "Slam", "Travel"]}) == "bear"
+    assert linkpick.form_of({"types": ["Attack", "Wyvern"]}) == "wyvern"
+    assert linkpick.form_of({"types": ["Spell", "Cold"]}) is None
