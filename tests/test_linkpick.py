@@ -23,3 +23,12 @@ def test_a_theme_takes_the_weapon_whose_skills_deal_most_spells_with_any():
     assert got["weapon"]["type"] == "Bow" and [s["name"] for s in got["skills"]] == ["Bow A", "Bow B", "Spell"]
     lone = linkpick._package("fire", [row("Mace A", "Two Hand Mace", 150), row("Tiny", "Two Hand Mace", 20)])
     assert [s["name"] for s in lone["skills"]] == ["Mace A", "Tiny"]  # two always; a third only if it deals enough
+
+
+def test_the_weapons_offered_are_those_the_level_wears_and_spells():
+    bases = [{"name": "Crude Bow", "type": "Bow", "subType": "", "level": 1},
+             {"name": "Long Bow", "type": "Bow", "subType": "", "level": 30},
+             {"name": "Big Spear", "type": "Spear", "subType": "", "level": 50},
+             {"name": "Gnarled Staff", "type": "Staff", "subType": "", "level": 1}]
+    got = {o["type"]: o["base"] for o in linkpick.weapon_options({"level": 35, "bases": bases})}
+    assert got == {"Bow": "Long Bow", "spell": "Gnarled Staff"}  # the spear is not worn yet at 35

@@ -3432,9 +3432,23 @@ def constructor_stage_check(req: StageCheck, build: str | None = None):
 
 class LinkPick(BaseModel):
     level: int
+    weapons: list[str] | None = None  # the weapon types (and "spell") to try; none given: all
 
 
-_link_picks: dict = {}  # (build, its state, level) -> the pick: a minute of work, the same answer while they hold
+_link_picks: dict = {}  # (build, its state, level, weapons) -> the pick: a minute of work, the same while they hold
+
+
+@app.get("/api/constructor/link-pick/weapons")
+def constructor_link_pick_weapons(level: int, build: str | None = None):
+    """The weapons a pick can try at a level: each type with the plain base a character of the level wears, and
+    spells - the list the player picks from before the pick (poe2lab.analysis.linkpick.weapon_options)."""
+    if not 2 <= level <= 100:
+        raise HTTPException(400, "уровень от 2 до 100")
+    from ..analysis import linkpick
+    with session.lock:
+        session.require(build)
+        bases = session.cached(("item-bases",), lambda: session.engine.item_bases())
+    return _json({"level": level, "weapons": linkpick.weapon_options({"level": level, "bases": bases})})
 
 
 @app.post("/api/constructor/link-pick")
@@ -3447,14 +3461,17 @@ def constructor_link_pick(req: LinkPick, build: str | None = None):
     from ..analysis import linkpick
     with session.lock:
         session.require(build)
-        key = (session.path.stem, session._state_of(), req.level)
+        chosen = sorted(set(req.weapons)) if req.weapons is not None else None
+        if chosen is not None and not chosen:
+            raise HTTPException(400, "выбери хотя бы одно оружие")
+        key = (session.path.stem, session._state_of(), req.level, tuple(chosen or ()))
         if key in _link_picks:
             return _json(_link_picks[key])
         try:
             ctx = linkpick.inputs(_guide_engine(), req.level)
         except (PobError, ValueError) as err:
             raise HTTPException(400, f"не удалось собрать персонажа: {err}")
-    result = linkpick.run(ctx)
+    result = linkpick.run(ctx, chosen=chosen)
     _link_picks[key] = result
     return _json(result)
 

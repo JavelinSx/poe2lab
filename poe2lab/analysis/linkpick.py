@@ -97,22 +97,36 @@ def inputs(base_engine, level: int, ascendancy_id: str | None = None) -> dict:
             "bases": base_engine.item_bases()}
 
 
-def run(ctx: dict, workers: int = WORKERS) -> dict:
-    """The pick on `inputs`, in `workers` engines side by side."""
+SPELLS = "spell"  # the choice "spells" in the weapon list: the skills that need no weapon
+
+
+def weapon_options(ctx: dict) -> list[dict]:
+    """The weapons the player can pick before the pick: each weapon type with the plain base a character of the
+    level wears (none yet: not offered), and spells (with a caster's staff)."""
+    level, bases = ctx["level"], ctx["bases"]
+    out = [{"type": w, "base": b} for w, kind in WEAPON_BASES.items() if (b := _base_for(bases, kind, level))]
+    return out + [{"type": SPELLS, "base": _base_for(bases, SPELL_WEAPON, level)}]
+
+
+def run(ctx: dict, workers: int = WORKERS, chosen: list[str] | None = None) -> dict:
+    """The pick on `inputs`, in `workers` engines side by side; `chosen`: the weapon types (and SPELLS) to try - the
+    player's choice; None: all of them."""
     level, xml, catalog, bases = ctx["level"], ctx["xml"], ctx["catalog"], ctx["bases"]
     config = MapProfile.for_level(level).config()
     points = min(TREE_POINTS, max(0, level - 1))
     defence = round(points * DEFENCE_SHARE)
 
-    # every skill the level gives with every weapon type that can use it (a spell once, with a caster's staff)
-    weapons = {w: _base_for(bases, kind, level) for w, kind in WEAPON_BASES.items()}
+    # every skill the level gives with every weapon type (of the chosen) that can use it (a spell once, with a
+    # caster's staff)
+    weapons = {w: _base_for(bases, kind, level) for w, kind in WEAPON_BASES.items() if chosen is None or w in chosen}
     spell_base = _base_for(bases, SPELL_WEAPON, level)
+    spells = chosen is None or SPELLS in chosen
     tries = []
     for g in catalog:
         if g["support"] or (_gem_level(g) or 99) > level or set(g["types"]) & NOT_LINKS:
             continue
         kinds = [w for w in g["weapons"] if weapons.get(w)]
-        if not g["weapons"]:
+        if not g["weapons"] and spells:
             tries.append((None, spell_base, g))
         tries += [(w, weapons[w], g) for w in kinds]
     supports = [g for g in catalog if g["support"] and (_gem_level(g) or 99) <= level]
@@ -196,7 +210,8 @@ def run(ctx: dict, workers: int = WORKERS) -> dict:
             s["dpsTree"] = tree["dps"].get(s["name"], s["dps"])
         t["score"] = sum(s["dpsTree"] for s in t["skills"])
     themes.sort(key=lambda t: -t["score"])
-    return {"level": level, "points": points, "defence": defence, "tried": len(tries), "themes": themes}
+    return {"level": level, "points": points, "defence": defence, "tried": len(tries), "themes": themes,
+            "weapons": sorted(chosen) if chosen is not None else None}
 
 
 def _drop(e, group: int):

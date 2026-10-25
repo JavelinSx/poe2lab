@@ -1734,3 +1734,6 @@ div.eg-q-mod { user-select: none; }
 .lv-base.is-on { outline: 2px solid var(--gold); }
 .lv-mods { font-size: 11px; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 0 6px; }
 .lv-mods.has { color: var(--gold-hi); border-style: solid; border-color: var(--gold); }
+.lp-weapons { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; }
+.lp-weapon { display: flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+.lp-weapon.on { border-color: var(--gold); background: var(--gold-bg); }

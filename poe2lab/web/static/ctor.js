@@ -557,14 +557,28 @@ async function lvCheck(st) {
 // skills with their supports, the damage bare / linked / with the tree, the tree's first points; "into the stage"
 // puts the theme's links, weapon and passives in (poe2lab.analysis.linkpick)
 const lvPickLevel = (st) => st.to || st.from;
+// a weapon type as the list names it ("Two Hand Mace" -> its text key)
+const lpWeaponName = (w) => t("lpW_" + w.replace(/ /g, "_"));
+// the weapons the pick tries: the player's last choice (kept in this browser), all the first time
+const LP_KEY = "poe2lab.lpWeapons";
+function lpChosen(options) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(LP_KEY) || "null"); } catch (_) { saved = null; }
+  const types = options.map((o) => o.type);
+  const keep = Array.isArray(saved) ? saved.filter((x) => types.includes(x)) : [];
+  return new Set(keep.length ? keep : types);
+}
 function lvPickPanel(st) {
   const r = CT.lvPick[st.key];
   if (!r) return null;
   if (r === "loading") return h("div", { class: "card" }, loading(t("lpWorking", lvPickLevel(st))));
   if (r.error) return h("div", { class: "card" }, h("p", { class: "muted" }, r.error));
+  if (r.choose) return lvPickChooser(st, r);
   const top = Math.max(1, ...r.themes.map((x) => x.score));
   return h("div", { class: "card stack lv-pick" },
-    h("b", {}, "🎯 ", t("lpTitle", r.level)),
+    h("div", { class: "row" }, h("b", {}, "🎯 ", t("lpTitle", r.level)),
+      h("button", { class: "ghost small", onclick: () => lvPick(st) }, t("lpOther"))),
+    r.weapons ? h("div", { class: "small muted" }, t("lpTried"), " ", r.weapons.map(lpWeaponName).join(", ")) : null,
     h("div", { class: "hint" }, t("lpSub", r.tried, r.points - r.defence, r.defence)),
     r.themes.length ? r.themes.map((th) => h("div", { class: "lp-theme" },
       h("div", { class: "row" }, h("b", {}, t("lpTheme_" + th.theme)),
@@ -579,11 +593,36 @@ function lvPickPanel(st) {
       h("div", { class: "small" }, h("span", { class: "muted" }, t("lpTreeDefence")), " ",
         th.tree.defence.map((n) => trName(n.name)).join(", ") || "—"))) : h("p", { class: "muted" }, t("lpNone")));
 }
+// first the weapons: a list of the types a character of the level can wear (each with its base) and spells, ticked
 async function lvPick(st) {
   CT.lvPick[st.key] = "loading";
   ctDraw();
   try {
-    CT.lvPick[st.key] = await api(`/api/constructor/link-pick?${buildQuery()}`, { method: "POST", body: { level: lvPickLevel(st) } });
+    const r = await cached(`lp-weapons:${lvPickLevel(st)}`, () => api(`/api/constructor/link-pick/weapons?level=${lvPickLevel(st)}&${buildQuery()}`));
+    CT.lvPick[st.key] = { choose: true, options: r.weapons, chosen: lpChosen(r.weapons) };
+  } catch (e) { CT.lvPick[st.key] = { error: e.message }; }
+  ctDraw();
+}
+function lvPickChooser(st, r) {
+  const toggle = (type) => { if (r.chosen.has(type)) r.chosen.delete(type); else r.chosen.add(type); ctDraw(); };
+  const all = (on) => { r.chosen = new Set(on ? r.options.map((o) => o.type) : []); ctDraw(); };
+  return h("div", { class: "card stack lv-pick" },
+    h("b", {}, "🎯 ", t("lpChooseTitle", lvPickLevel(st))), h("div", { class: "hint" }, t("lpChooseHint")),
+    h("div", { class: "lp-weapons" }, r.options.map((o) => h("label", { class: "lp-weapon" + (r.chosen.has(o.type) ? " on" : "") },
+      h("input", { type: "checkbox", checked: r.chosen.has(o.type), onchange: () => toggle(o.type) }),
+      h("span", {}, lpWeaponName(o.type)), o.base ? h("span", { class: "muted small" }, trItem(o.base)) : null))),
+    h("div", { class: "row" },
+      h("button", { class: "primary small", disabled: !r.chosen.size, onclick: () => lvPickRun(st, [...r.chosen]) }, "🎯 ", t("lpGo", r.chosen.size)),
+      h("button", { class: "ghost small", onclick: () => all(true) }, t("lpAll")),
+      h("button", { class: "ghost small", onclick: () => all(false) }, t("lpNoneOf")),
+      h("button", { class: "ghost small", onclick: () => { delete CT.lvPick[st.key]; ctDraw(); } }, t("cancel"))));
+}
+async function lvPickRun(st, weapons) {
+  try { localStorage.setItem(LP_KEY, JSON.stringify(weapons)); } catch (_) { /* storage blocked */ }
+  CT.lvPick[st.key] = "loading";
+  ctDraw();
+  try {
+    CT.lvPick[st.key] = await api(`/api/constructor/link-pick?${buildQuery()}`, { method: "POST", body: { level: lvPickLevel(st), weapons } });
   } catch (e) { CT.lvPick[st.key] = { error: e.message }; }
   ctDraw();
 }
