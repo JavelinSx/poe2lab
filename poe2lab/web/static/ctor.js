@@ -114,6 +114,7 @@ function ctStageBar() {
 // back to the build's tabs (the one that checks the section, or the one left)
 function ctLeave(tab) {
   hideTip();
+  ctModsClose();
   AU.quick = null;
   authorToggle(false, false);
   renderHeader();
@@ -134,7 +135,7 @@ function ctQuick() {
 function ctEl(id, body, opts = {}) {
   const b = auBlock(id);
   const el = h("button", { class: "ct-el " + (opts.cls || "") + (b.tip ? " has-tip" : "") + (b.text ? " has-note" : ""),
-    onclick: (e) => { e.stopPropagation(); ctEdit(id, opts.title || "", opts.card); } },
+    onclick: (e) => { e.stopPropagation(); ctModsClose(); ctEdit(id, opts.title || "", opts.card); } },
   body, b.tip || b.text ? h("span", { class: "ct-mark", title: t("ctMarked") }, b.text ? "📌" : "💬") : null);
   return hoverTip(el, () => h("div", { class: "stack" }, b.tip ? h("div", { class: "ct-tip" }, ...auRich(b.tip)) : null,
     opts.card ? opts.card() : null, h("div", { class: "muted small" }, t("ctClickHint"))));
@@ -326,7 +327,8 @@ function ctZone(el, kinds, add) {
   const target = { type: "zone", el, add: (tok) => { if (accept(tok)) add(tok); else toast(t("ctWrongKind", kinds.map((k) => t("auKind_" + k)).join(", "))); } };
   el.classList.add("ct-zone");
   el.addEventListener("click", (e) => {
-    if (e.target.closest("button, .tok, input")) return;
+    if (e.target.closest("button, .tok, input, .lv-base")) return;
+    ctModsClose();  // a place pressed: the search again
     AU.target = target;
     auMarkTarget(el);
     auKinds(kinds);
@@ -345,6 +347,79 @@ function ctZone(el, kinds, add) {
   });
   return el;
 }
+// ---- a stage's base and its mods: pressed, the drawer shows the mods it can have (in place of the search) ----
+// The author picks the ones the item should have, about (up to 3 prefixes and 3 suffixes, each family's best tier at
+// the stage's level); "Check the stage" puts the item on with them. Closed, or anything else pressed: the search again.
+CT.mods = null;  // the base the drawer shows: { stage, part, tok, level }
+const CT_AFFIX_MAX = 3;
+function ctModsOpen(st, part, tok) {
+  CT.mods = { stage: st.key, part, tok, level: st.to || st.from };
+  ctModsDraw();
+}
+function ctModsClose() {
+  if (!CT.mods) return;
+  CT.mods = null;
+  const d = auDrawer();
+  d.classList.remove("au-paned");
+  d.querySelector(".au-pane")?.remove();
+  document.querySelectorAll(".lv-base.is-on").forEach((x) => x.classList.remove("is-on"));
+}
+const ctModsOf = (stage, part, tok) => ((auBlock(lvId(stage, part)).mods || {})[tok] || []);
+async function ctModsDraw() {
+  const m = CT.mods;
+  if (!m) return;
+  const d = auDrawer();
+  let pane = d.querySelector(".au-pane");
+  if (!pane) { pane = h("div", { class: "au-pane stack" }); d.append(pane); }
+  d.classList.add("au-paned");
+  const name = auSplit(m.tok)[1];
+  let r;
+  try {
+    r = await cached(`base-mods:${name}:${m.level}`, () => api(`/api/constructor/base-mods?base=${encodeURIComponent(name)}&level=${m.level}&${buildQuery()}`));
+  } catch (e) { pane.replaceChildren(errorCard(e)); return; }
+  if (CT.mods !== m) return;  // another base meanwhile
+  const id = lvId(m.stage, m.part);
+  const chosen = new Set(ctModsOf(m.stage, m.part, m.tok));
+  const save = () => {
+    ctSet(id, { mods: { ...(auBlock(id).mods || {}), [m.tok]: [...chosen] } });
+    draw();
+    ctDraw();
+  };
+  const filter = h("input", { class: "au-q", placeholder: t("mpFilter"), oninput: () => draw() });
+  const list = h("div", { class: "stack mp-list" });
+  const count = (type) => r.mods.filter((x) => x.type === type && chosen.has(x.id)).length;
+  const row = (x) => h("button", { class: "mp-mod" + (chosen.has(x.id) ? " on" : ""), title: x.lines.join("\n"), onclick: () => {
+    if (chosen.has(x.id)) chosen.delete(x.id);
+    else if (count(x.type) >= CT_AFFIX_MAX) { toast(t("mpFull", t("mp_" + x.type))); return; }
+    else chosen.add(x.id);
+    save();
+  } }, h("span", { class: "mp-tick" }, chosen.has(x.id) ? "✓" : ""), h("span", {}, x.lines.map((l) => trMod(l)).join(" · ")));
+  const draw = () => {
+    const q = filter.value.trim().toLowerCase();
+    const fits = (x) => !q || x.lines.some((l) => trMod(l).toLowerCase().includes(q) || l.toLowerCase().includes(q));
+    list.replaceChildren(...["Prefix", "Suffix"].map((type) => {
+      const rows = r.mods.filter((x) => x.type === type && fits(x)).sort((a, b) => chosen.has(b.id) - chosen.has(a.id));
+      return h("div", { class: "stack" }, h("div", { class: "lr-sec-k" }, `${t("mp_" + type)} ${count(type)}/${CT_AFFIX_MAX}`),
+        rows.length ? rows.map(row) : h("div", { class: "muted small" }, t("auNothing")));
+    }));
+  };
+  pane.replaceChildren(...[
+    h("div", { class: "au-head" }, h("button", { class: "ghost small", onclick: () => { ctModsClose(); } }, "← ", t("mpBack")),
+      itemIcon(name, name, "RARE"), h("b", {}, trItem(name))),
+    h("div", { class: "muted small" }, t("mpSub", m.level)),
+    r.implicit ? h("div", { class: "small" }, h("span", { class: "muted" }, t("mpImplicit")), " ", trMod(r.implicit)) : null,
+    filter, list].filter(Boolean));
+  draw();
+  document.querySelectorAll(".lv-base").forEach((x) => x.classList.toggle("is-on", x.dataset.tok === m.tok && x.dataset.part === m.part));
+}
+// a base chip of a stage: pressed, its mods in the drawer; how many are picked beside it
+function lvBaseChip(st, part, tok) {
+  const n = ctModsOf(st.key, part, tok).length;
+  return h("span", { class: "lv-base" + (CT.mods && CT.mods.tok === tok && CT.mods.part === part ? " is-on" : ""), "data-tok": tok, "data-part": part,
+    title: t("mpOpenHint"), onclick: (e) => { e.stopPropagation(); ctModsOpen(st, part, tok); } },
+  auTokChip(tok), h("span", { class: "lv-mods" + (n ? " has" : "") }, n ? t("mpCount", n) : t("mpNone")));
+}
+
 // a piece of the program's plan: dragged onto a place, or clicked (it goes where it belongs)
 function lvPlanChip(tok, onClick) {
   return h("span", { class: "au-qtok", draggable: "true", title: t("lvPlanHint"),
@@ -385,7 +460,8 @@ function lvWeapon(st, plan) {
   const list = [...(auBlock(id).list || [])];
   const save = (next) => { ctSet(id, { list: next }); ctDraw(); };
   const item = list.find((tok) => !tok.startsWith("rune:")), runes = list.filter((tok) => tok.startsWith("rune:"));
-  const piece = (tok) => h("span", { class: "lv-gem" }, auTokChip(tok), h("button", { class: "au-x", onclick: () => save(list.filter((x) => x !== tok)) }, "×"));
+  const piece = (tok) => h("span", { class: "lv-gem" }, tok.startsWith("base:") ? lvBaseChip(st, "weapon", tok) : auTokChip(tok),
+    h("button", { class: "au-x", onclick: () => save(list.filter((x) => x !== tok)) }, "×"));
   const add = (tok) => {
     if (tok.startsWith("rune:")) save(runes.length >= 3 ? list : [...list, tok]);
     else save([tok, ...runes]);  // one weapon: a new one in place of the old
@@ -435,7 +511,7 @@ function lvGear(st, plan) {
     h("div", { class: "small" }, t("lvGearRule")),
     h("div", { class: "lv-res" }, need.map(([k, v]) => h("span", { class: "lv-res-k", style: `color:${DMG_COLOR[k[0].toUpperCase() + k.slice(1)]}` },
       `${t("lrEl_" + k)} ${v}%`)), h("span", { class: "muted small" }, t("lvResFrom", st.penalty, choice))),
-    ctZone(h("div", { class: "lv-link wrap" }, list.map((tok) => h("span", { class: "lv-gem" }, auTokChip(tok),
+    ctZone(h("div", { class: "lv-link wrap" }, list.map((tok) => h("span", { class: "lv-gem" }, tok.startsWith("base:") ? lvBaseChip(st, "gear", tok) : auTokChip(tok),
       h("button", { class: "au-x", onclick: () => save(list.filter((x) => x !== tok)) }, "×"))), h("span", { class: "lv-socket" }, t("lvAddGear"))),
     ["unique", "base", "rune"], add),
     uniques.length ? h("div", { class: "lv-plan" }, h("span", { class: "lr-sec-k" }, t("lvPlan")), uniques.map((tok) => lvPlanChip(tok, add))) : null);
@@ -456,7 +532,13 @@ function lvCheckPanel(st) {
     r.unreachable.length ? h("div", { class: "warn small" }, t("lvUnreachable", r.unreachable.map((x) => trName(x)).join(", "))) : null,
     r.attributes.length ? h("div", { class: "warn small" }, t("lvAttributes", r.attributes.map((a) => t("lrAttr_" + a.attr, a.need, a.have)).join(", "))) : null,
     r.mana.ok ? null : h("div", { class: "warn small" }, t("lvMana", fmt(r.mana.cost, 1), fmt(r.mana.regen, 1))),
-    h("div", { class: "muted small" }, t("lvNaked", fmt(r.life), fmt(r.ehp))),
+    // the stage's gear put on (a base with the author's mods as a rare item), or none: the character bare
+    (r.gear || []).some((g) => g.placed)
+      ? h("div", { class: "small" }, t("lvWithGear", fmt(r.life), fmt(r.ehp),
+        r.gear.filter((g) => g.placed).map((g) => `${trItem(g.name)}${g.mods ? ` (${t("lvGearMods")})` : ""}`).join(", ")),
+        h("span", { class: "muted" }, ` · ${t("lvResNow", r.resists.fire, r.resists.cold, r.resists.lightning, r.resists.chaos)}`))
+      : h("div", { class: "muted small" }, t("lvNaked", fmt(r.life), fmt(r.ehp))),
+    (r.gear || []).some((g) => !g.placed) ? h("div", { class: "warn small" }, t("lvGearNotPlaced", r.gear.filter((g) => !g.placed).map((g) => trItem(g.name)).join(", "))) : null,
     r.missing.length ? h("div", { class: "muted small" }, t("lvMissing", r.missing.join(", "))) : null);
 }
 async function lvCheck(st) {
@@ -465,7 +547,9 @@ async function lvCheck(st) {
   try {
     CT.lvCheck[st.key] = await api(`/api/constructor/stage-check?${buildQuery()}`, { method: "POST", body: {
       level: st.level, links: auBlock(lvId(st.key, "links")).links || [], weapon: auBlock(lvId(st.key, "weapon")).list || [],
-      tree: auBlock(lvId(st.key, "tree")).list || [] } });
+      tree: auBlock(lvId(st.key, "tree")).list || [], gear: auBlock(lvId(st.key, "gear")).list || [],
+      // the mods the author picked for the stage's bases: the items go on with them
+      mods: { ...(auBlock(lvId(st.key, "gear")).mods || {}), ...(auBlock(lvId(st.key, "weapon")).mods || {}) } } });
   } catch (e) { CT.lvCheck[st.key] = { error: e.message }; }
   ctDraw();
 }
@@ -702,7 +786,9 @@ function ctOrphanCard() {
 }
 
 function ctDraw() {
-  if (state.page !== "ctor" || !CT.data) return;
+  if (state.page !== "ctor" || !CT.data) { ctModsClose(); return; }
+  // the mods' drawer belongs to a base of the stage on the screen
+  if (CT.mods && (CT.step !== "leveling" || CT.mods.stage !== CT.lvStage)) ctModsClose();
   auKinds(CT_KINDS[CT.step === "build" ? CT.section : CT.step] || null);
   const s = CT.step === "build" ? CT.section : CT.step, sec = auBlock("sec:" + s);
   const head = h("div", { class: "card stack" },

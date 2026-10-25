@@ -44,7 +44,7 @@ from ..assistant import (Assistant, LLMConfig, LLMError, Toolbox, build_context,
 from ..assistant.agent import STYLES
 from ..assistant import prompt as prompt_builder
 from ..assistant.providers import BY_ID, PROVIDERS, key_hint, load_settings, save_settings
-from ..data.moddb import ModDB, max_roll
+from ..data.moddb import ModDB, max_roll, mid_roll
 from ..economy import ladder, trade
 from ..economy import ninja
 from ..economy.ninja import PriceBook
@@ -3281,6 +3281,7 @@ class AuthorBlock(BaseModel):
     items: list[str] | None = Field(None, alias="list")
     links: list[list[str]] | None = None  # a levelling stage's skill links
     level: int | None = None  # a level the author sets (the build's start)
+    mods: dict[str, list[str]] | None = None  # a stage's bases -> the mods the author picked for them
 
 
 @app.put("/api/author/block")
@@ -3293,7 +3294,7 @@ def author_set(req: AuthorBlock, build: str | None = None):
         try:
             raw["author"] = author.set_block(raw.get("author"), req.id,
                                              {"text": req.text, "tip": req.tip, "label": req.label, "list": req.items,
-                                              "links": req.links, "level": req.level})
+                                              "links": req.links, "level": req.level, "mods": req.mods})
         except author.AuthorError as err:
             raise HTTPException(400, str(err))
         journal.write_atomic(path, json.dumps(raw, ensure_ascii=False, indent=2))
@@ -3379,6 +3380,37 @@ class StageCheck(BaseModel):
     links: list[list[str]] = []  # each an active gem's token and its supports' ("gem:Maul", "support:Rage I")
     weapon: list[str] = []  # a base or a unique, and runes
     tree: list[str] = []  # passives in the order taken ("passive:<id>|<name>")
+    gear: list[str] = []  # the stage's other gear: bases and uniques
+    mods: dict[str, list[str]] = {}  # a base's token -> the mods the author picked for it (mod ids)
+
+
+def _rare_text(name: str, level: int, mod_ids: list[str]) -> str | None:
+    """A base with the author's mods as a rare item PoB reads: each mod about as it rolls (the middle of its range),
+    the base's own implicit too. None: no mod of these is known."""
+    db = session.db()
+    by_id = {m.id: m for m in db.mods}
+    lines = [mid_roll(line) for i in mod_ids if i in by_id for line in by_id[i].lines]
+    if not lines:
+        return None
+    implicit = [mid_roll(x) for x in ((db.bases.get(name) or {}).get("implicit") or "").split("\n") if x.strip()]
+    return "\n".join(["Rarity: RARE", "Picked", name, f"Item Level: {level}", f"Implicits: {len(implicit)}",
+                      *implicit, *lines])
+
+
+@app.get("/api/constructor/base-mods")
+def constructor_base_mods(base: str, level: int = 100, build: str | None = None):
+    """The mods a base can have at an item level, prefixes and suffixes: each family once, its best tier the level
+    allows (poe2lab.data.moddb) - what the author picks a levelling item's mods from."""
+    with session.lock:
+        session.require(build)
+        db = session.db()
+        b = db.bases.get(base)
+        if not b:
+            raise HTTPException(404, f"нет такой базы: {base}")
+        rows = sorted(db.best_tiers(b["tags"], max(1, min(level, 100))), key=lambda m: (m.type, m.group, m.lines))
+        return _json({"base": base, "type": b["type"], "level": level, "implicit": b.get("implicit") or "",
+                      "mods": [{"id": m.id, "type": m.type, "lines": list(m.lines), "level": m.level, "group": m.group,
+                                "tags": list(m.tags)} for m in rows]})
 
 
 @app.post("/api/constructor/stage-check")
@@ -3390,7 +3422,10 @@ def constructor_stage_check(req: StageCheck, build: str | None = None):
     with session.lock:
         session.require(build)
         try:
-            return _json(constructor.check_stage(_guide_engine(), req.level, req.links, req.weapon, req.tree))
+            items = {tok: text for tok, ids in req.mods.items() if tok.startswith("base:")
+                     and (text := _rare_text(tok.split(":", 1)[1], req.level, ids))}
+            return _json(constructor.check_stage(_guide_engine(), req.level, req.links, req.weapon, req.tree,
+                                                 req.gear, items))
         except (PobError, ValueError) as err:
             raise HTTPException(400, f"не удалось собрать этап: {err}")
 

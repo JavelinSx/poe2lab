@@ -120,7 +120,14 @@ def _token(tok: str) -> tuple[str, str]:
     return kind, rest
 
 
-def check_stage(base, level: int, links: list[list[str]], weapon: list[str], tree: list[str]) -> dict:
+# a gear base's type -> the slots it goes in (a second ring in the second)
+GEAR_SLOTS = {"Helmet": ["Helmet"], "Body Armour": ["Body Armour"], "Gloves": ["Gloves"], "Boots": ["Boots"],
+              "Belt": ["Belt"], "Amulet": ["Amulet"], "Ring": ["Ring 1", "Ring 2"], "Shield": ["Weapon 2"],
+              "Focus": ["Weapon 2"], "Quiver": ["Weapon 2"]}
+
+
+def check_stage(base, level: int, links: list[list[str]], weapon: list[str], tree: list[str],
+                gear: list[str] = (), items: dict | None = None) -> dict:
     """A stage of the levelling worked out in PoB: a character of the build's ascendancy at `level` made from nothing,
     with the author's links (each gem at the highest level a character of that level can use), the weapon (a plain
     base, or a unique) with its runes, and the passives in the order given (each with the path to it). Its numbers
@@ -163,12 +170,34 @@ def check_stage(base, level: int, links: list[list[str]], weapon: list[str], tre
             weapon_note = {"name": name, "level": uniques[name].get("level"), "unique": True}
         else:
             sockets = " ".join("S" for _ in runes) if runes else ""
-            text = "Rarity: Normal\n" + name + (f"\nSockets: {sockets}" if sockets else "") + "".join(f"\nRune: {r}" for r in runes)
-            weapon_note = {"name": name, "level": (base_names.get(name) or {}).get("level"), "unique": False}
+            text = (items or {}).get(item) or "Rarity: Normal\n" + name  # with the author's mods: a rare item
+            text += (f"\nSockets: {sockets}" if sockets else "") + "".join(f"\nRune: {r}" for r in runes)
+            weapon_note = {"name": name, "level": (base_names.get(name) or {}).get("level"), "unique": False,
+                           "mods": bool((items or {}).get(item))}
         try:
             e.equip_item(WEAPON_SLOT, text)
         except PobError:
             weapon_note = (weapon_note or {}) | {"failed": True}
+    # the stage's gear: a base with the author's mods (items: its rare item text), a plain base, a unique
+    worn, gear_notes = set(), []
+    for tok in gear:
+        kind, name = _token(tok)
+        if kind == "unique" and name in uniques:
+            text, kind_of = uniques[name]["raw"], uniques[name].get("type") or ""
+        elif kind == "base" and name in base_names:
+            text, kind_of = (items or {}).get(tok) or "Rarity: Normal\n" + name, base_names[name]["type"]
+        else:
+            continue
+        slot = next((sl for sl in GEAR_SLOTS.get(kind_of, []) if sl not in worn), None)
+        if slot is None:
+            gear_notes.append({"name": name, "placed": False})
+            continue
+        try:
+            e.equip_item(slot, text)
+            worn.add(slot)
+            gear_notes.append({"name": name, "slot": slot, "placed": True, "mods": bool((items or {}).get(tok))})
+        except PobError:
+            gear_notes.append({"name": name, "placed": False})
     unreachable = []
     for t in tree:
         kind, rest = _token(t)
@@ -189,7 +218,7 @@ def check_stage(base, level: int, links: list[list[str]], weapon: list[str], tre
     attrs = [{"attr": a, "need": round(out.get("Req" + a, 0)), "have": round(out.get(a, 0))}
              for a in ("Str", "Dex", "Int") if out.get("Req" + a, 0) > out.get(a, 0)]
     cost, regen = out.get("ManaPerSecondCost", 0), out.get("ManaRegenRecovery", 0)
-    return {"level": level, "links": groups, "missing": missing, "weapon": weapon_note,
+    return {"level": level, "links": groups, "missing": missing, "weapon": weapon_note, "gear": gear_notes,
             "points": {"used": e.tree_points(), "budget": level - 1}, "unreachable": unreachable,
             "life": round(out.get("Life", 0)), "es": round(out.get("EnergyShield", 0)), "ehp": round(out.get("TotalEHP", 0)),
             "mana": {"cost": round(cost, 1), "regen": round(regen, 1), "ok": cost <= regen or cost == 0},

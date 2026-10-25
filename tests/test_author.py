@@ -118,3 +118,15 @@ def test_the_constructor_on_a_build(client):
     c.put("/api/profile", json=before, headers=H)
     assert c.get("/api/author").json()["blocks"]
     assert c.put("/api/author/block", json={"id": "sk:x", "list": ["bad"]}, headers=H).status_code == 400
+
+
+def test_a_stage_keeps_its_bases_mods():
+    from poe2lab import author
+    got = author.clean_block({"list": ["base:Ring"], "mods": {"base:Ring": ["IncreasedLife3", "FireResist1", "FireResist1"]}})
+    assert got["mods"] == {"base:Ring": ["IncreasedLife3", "FireResist1"]}
+    for bad in ({"gem:Spark": ["X"]}, {"base:Ring": ["A"] * 7}, {"base:Ring": ["bad[id]"]}):
+        try:
+            author.clean_block({"mods": bad})
+        except author.AuthorError:
+            continue
+        raise AssertionError(bad)

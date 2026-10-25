@@ -35,6 +35,11 @@ def max_roll(line: str) -> str:
     return _RANGE.sub(lambda m: _fmt(float(m.group(2))), line)
 
 
+def mid_roll(line: str) -> str:
+    """Template line with every range at its middle (whole numbers): an item with the mod "about as it rolls"."""
+    return _RANGE.sub(lambda m: _fmt(round((float(m.group(1)) + float(m.group(2))) / 2)), line)
+
+
 def _fmt(x: float) -> str:
     return str(int(x)) if x == int(x) else f"{x:g}"
 

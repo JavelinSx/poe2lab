@@ -19,6 +19,8 @@ MAX_TIP = 1000  # a hover tip is short: a line or two over the element
 MAX_LABEL = 60  # the author's own label of a note ("Важно", "Механика", "Откуда урон")
 MAX_LINKS = 8  # a levelling stage's skill links
 MAX_LINK_GEMS = 7  # an active gem and its supports
+MAX_BASE_MODS = 6  # a base's mods the author picks: 3 prefixes and 3 suffixes
+MOD_ID = re.compile(r"^[\w .,'\-]{1,80}$")  # PoB's mod ids ("IncreasedLife3", "FireResist1")
 MAX_LIST = 40
 MAX_BLOCKS = 800
 # what a search shows first when nothing tells the kinds apart: skills before supports before items...
@@ -174,6 +176,21 @@ def clean_block(block: dict) -> dict:
                 clean.append(list(dict.fromkeys(link)))
         if clean:
             out["links"] = clean
+    # a levelling stage's bases and the mods the author wants on them: base token -> mod ids (PoB's)
+    mods = block.get("mods")
+    if mods is not None:
+        if not isinstance(mods, dict) or len(mods) > MAX_LIST:
+            raise AuthorError(f"моды — не больше чем для {MAX_LIST} баз")
+        clean_mods = {}
+        for tok, ids in mods.items():
+            if not isinstance(tok, str) or not ITEM.match(tok) or tok.split(":")[0] != "base":
+                raise AuthorError(f"моды не для базы: {tok!r}")
+            if not isinstance(ids, list) or len(ids) > MAX_BASE_MODS or not all(isinstance(i, str) and MOD_ID.match(i) for i in ids):
+                raise AuthorError(f"у базы — не больше {MAX_BASE_MODS} модов")
+            if ids:
+                clean_mods[tok] = list(dict.fromkeys(ids))
+        if clean_mods:
+            out["mods"] = clean_mods
     return out
 
 

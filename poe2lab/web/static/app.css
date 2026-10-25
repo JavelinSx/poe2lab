@@ -1722,3 +1722,15 @@ div.eg-q-mod { user-select: none; }
 .lp-gems { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 .lp-bar { flex: 1; min-width: 60px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .lp-bar i { display: block; height: 100%; background: var(--gold); }
+/* a stage's base: its mods picked in the drawer, in place of the search */
+.au-drawer.au-paned > .au-help, .au-drawer.au-paned > .au-q, .au-drawer.au-paned > .au-kinds, .au-drawer.au-paned > .au-list-r { display: none; }
+.au-pane { gap: 8px; overflow: auto; min-height: 0; flex: 1; }
+.mp-list { gap: 10px; }
+.mp-mod { display: flex; gap: 6px; align-items: flex-start; text-align: left; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; color: inherit; font-size: 12.5px; cursor: pointer; }
+.mp-mod:hover { border-color: var(--gold); }
+.mp-mod.on { border-color: var(--gold); background: var(--gold-bg); }
+.mp-tick { width: 12px; color: var(--gold-hi); flex: none; }
+.lv-base { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; border-radius: 6px; }
+.lv-base.is-on { outline: 2px solid var(--gold); }
+.lv-mods { font-size: 11px; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 0 6px; }
+.lv-mods.has { color: var(--gold-hi); border-style: solid; border-color: var(--gold); }
