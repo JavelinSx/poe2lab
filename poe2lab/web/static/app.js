@@ -1608,8 +1608,82 @@ TABS.overview = async (view) => {
     auSecNote("leveling"), levelingCard(),
     h("div", { class: "ov" }, nextCard(r), h("div", { class: "ov-stats" }, ...kpi,
       foldedCard(hitCard, "hits", worst ? t("hitsSum", t("dmgFull_" + worst[0]), worstShare >= 100 ? t("oneShot") : `${fmt(worstShare)}%`) : null))),
+    scalingCard(r.scaling),
     auSecNote("quests"), questMapCard());
 };
+
+// How the build's damage grows: its kind (attacks with which weapon, spells, minions, damage over time), the chain
+// its damage is made of, its numbers now, and the kinds of mods by what one of each adds (PoB's numbers)
+const SC_ICON = { levels: "gem", added: "sword", increased: "chart", extra: "fire", speed: "hourglass", critChance: "target",
+  critBonus: "spark", charges: "bolt", area: "compass" };
+const SC_KIND_ICON = { attack: "sword", spell: "spark", minion: "skull", dot: "fire" };
+function scalingCard(sc) {
+  if (!sc || (!(sc.mods || []).length && !sc.formula)) return null;  // no damage PoB can count
+  const top = Math.max(...sc.mods.map((m) => m.gain), 1);
+  const w = sc.weapon;
+  const now = sc.now;
+  const head = h("div", { class: "row sc-head" },
+    h("span", { class: "chip tag" }, I(SC_KIND_ICON[sc.kind] || "sword"), " ", t("scKind_" + sc.kind)),
+    sc.element ? h("span", { class: "chip" }, t("scEl_" + sc.element)) : null,
+    w ? h("span", { class: "row sc-weapon" }, itemIcon(w.name, w.base, ""), h("b", {}, trItem(w.base))) : null);
+  const facts = [now.critChance ? t("scCrit", fmt(now.critChance, 1), now.critBonus) : t("scNoCrit"),
+    now.speed ? t("scSpeed", fmt(now.speed, 2)) : null, now.hit ? t("scHit", fmt(now.hit)) : null].filter(Boolean).join(" · ");
+  const row = (m) => h("div", { class: "sc-row" },
+    h("span", { class: "sc-ico" }, I(SC_ICON[m.group] || "chart")),
+    h("div", { class: "sc-txt" }, h("b", {}, t("scGroup_" + m.group)), " ", h("span", { class: "muted small", title: m.mod }, trMod(m.mod)),
+      m.already !== undefined ? h("div", { class: "small muted" }, t(m.group === "speed" ? "scAlreadySpeed" : "scAlready", fmt(m.already))) : null,
+      m.group === "critChance" && now.critChance >= 95 ? h("div", { class: "small muted" }, t("scCritCapped")) : null),
+    h("span", { class: "sc-bar" }, h("i", { style: `width:${Math.max(3, (m.gain / top) * 100)}%` })),
+    h("b", { class: "sc-gain" }, `+${fmt(m.gain, 1)}%`));
+  return h("div", { class: "card stack sc-card" },
+    h("h3", {}, I("chart"), " ", t("scTitle")), head,
+    h("div", { class: "sc-chain" }, t("scChain_" + sc.kind)),
+    scFormula(sc.formula),
+    w && w.lines.length ? h("div", { class: "small" }, h("span", { class: "muted" }, t("scWeaponLines")), " ", w.lines.map(trMod).join(" · ")) : null,
+    w && w.type === "Shield" ? h("div", { class: "small muted" }, t("scShield")) : null,
+    h("div", { class: "small muted" }, facts),
+    h("div", { class: "sub" }, t("scModsSub")),
+    sc.mods.map(row));
+}
+
+// one hit of the main skill step by step on the build's own numbers (PoB's Calcs tab): flat damage, the skill's
+// multiplier, the increases summed, the "more" multiplied, the enemy; then crit and speed - and the three rules
+const scRange = (r) => (r ? `${fmt(r[0])}–${fmt(r[1])}` : "");
+function scFormula(f) {
+  if (!f || !f.types.length) return null;
+  const d = f.types[0];
+  const step = (cls, op, label, value, hint) => h("div", { class: "sc-step " + cls, title: hint || "" },
+    op ? h("span", { class: "sc-op" }, op) : null, h("span", { class: "sc-step-l" }, label), h("b", {}, value));
+  const steps = [
+    d.source ? step("flat", "", t(d.from === "weapon" ? "scFWeapon" : "scFSkill"), scRange(d.source)) : null,
+    d.added ? step("flat", d.source ? "+" : "", t("scFAdded"), scRange(d.added), t("scFAddedHint")) : null,
+    d.skillMult ? step("mult", "×", t("scFSkillMult"), `${fmt(d.skillMult * 100)}%`, t("scFSkillMultHint")) : null,
+    d.convertedAway ? step("mult", "×", t("scFConvAway", d.convertedAway), `×${fmt(1 - d.convertedAway / 100, 2)}`) : null,
+    d.convertedIn ? step("flat", "+", t("scFConvIn"), scRange(d.convertedIn)) : null,
+    d.gained ? step("flat", "+", t("scFGained"), scRange(d.gained), t("scFGainedHint")) : null,
+    step("sum", "=", t("scFBase"), scRange(d.base)),
+    d.inc !== 1 ? step("inc", "×", t("scFInc"), `×${fmt(d.inc, 2)}`, t("scFIncHint", fmt((d.inc - 1) * 100))) : null,
+    d.more !== 1 ? step("more", "×", t("scFMore"), `×${fmt(d.more, 2)}`, t("scFMoreHint")) : null,
+    step("sum", "=", t("scFHit"), scRange(d.hit)),
+    d.enemy && d.enemy !== 1 ? step("enemy", "×", t("scFEnemy"), `×${fmt(d.enemy, 2)}`, t("scFEnemyHint")) : null,
+  ].filter(Boolean);
+  const others = f.types.slice(1).filter((x) => x.share);
+  // the rules on this build's numbers: what one unit of flat damage becomes, what +20% increased and 30% more add
+  const flatTimes = (d.skillMult || 1) * d.inc * d.more;
+  const incGain = (20 / (d.inc * 100)) * 100;
+  return h("div", { class: "stack sc-formula" },
+    h("div", { class: "sub" }, t("scFTitle", t("dmgFull_" + d.type) || d.type, d.share || 100)),
+    h("div", { class: "sc-steps" }, steps),
+    others.length ? h("div", { class: "small muted" }, t("scFOthers"), " ", others.map((x) => `${t("dmgFull_" + x.type) || x.type} ${x.share}%`).join(", ")) : null,
+    h("div", { class: "sc-steps" },
+      step("sum", "", t("scFAvg"), fmt(f.averageHit), t("scFAvgHint")),
+      f.critChance ? step("crit", "", t("scFCrit", fmt(f.critChance, 1), fmt(f.critMultiplier, 2)), `×${fmt(f.critEffect, 2)}`, t("scFCritHint")) : null,
+      f.speed ? step("speed", "×", t("scFSpeed"), `${fmt(f.speed, 2)} ${t("perSec").trim()}`) : null),
+    h("div", { class: "sc-rules" },
+      h("div", { class: "sc-rule flat" }, h("b", {}, t("scRuleFlat")), h("div", { class: "small" }, t("scRuleFlatText", fmt(flatTimes, 1)))),
+      h("div", { class: "sc-rule inc" }, h("b", {}, t("scRuleInc")), h("div", { class: "small" }, t("scRuleIncText", fmt((d.inc - 1) * 100), fmt(d.inc, 2), fmt(d.inc + 0.2, 2), fmt(incGain, 1)))),
+      h("div", { class: "sc-rule more" }, h("b", {}, t("scRuleMore")), h("div", { class: "small" }, t("scRuleMoreText", fmt(d.more, 2))))));
+}
 
 // The first things to do, in order: what is broken in game, the biggest weakness, the most rewarding next mod; each
 // with the tab where it is dealt with.

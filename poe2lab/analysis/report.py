@@ -8,6 +8,7 @@ from . import attributes as attrs
 from .conditions import audit as audit_conditions
 from .conditions import damage_range
 from .gradients import Gradient, compute, hit_change, recovery_change, recovery_per_second
+from .scaling import scaling
 from .stats import mod_line
 from .threats import reference_hits, DAMAGE_TYPES, MapProfile, recovery, survivable_hits
 
@@ -349,6 +350,15 @@ def core_damage(engine, profile: MapProfile, grads: list[Gradient]) -> dict:
     return out
 
 
+def _main_types(engine) -> set[str]:
+    """The skill types of the build's main skill (attack, spell...)."""
+    info = engine.info()
+    g = next((g for g in engine.skill_groups() if g["index"] == info["mainSocketGroup"]), None)
+    actives = (g or {}).get("actives") or []
+    a = actives[min(max(info["mainActiveSkill"], 1), len(actives)) - 1] if actives else {}
+    return set(a.get("types") or [])
+
+
 def build_report(engine, profile: MapProfile, mode: str = "balanced", steps: int = 6, top: int = 10,
                  statdesc_dir=None) -> dict:
     """The Overview's report. Its main numbers must be there; a part past them that fails (a build PoB answers in a
@@ -419,6 +429,8 @@ def build_report(engine, profile: MapProfile, mode: str = "balanced", steps: int
              "physHit": g.one["phys_hit"], "chaosHit": g.one["chaos_hit"], "recovery": g.one["recovery"]}
             for g in ranked[:top] if score(g, mode, weights) > 0
         ],
+        # how the damage grows: the build's kind, its weapon, the kinds of mods by what one of each adds
+        "scaling": part("scaling", lambda: scaling(engine, stats, grads, _main_types(engine)), None),
         "path": part("path", lambda: [asdict(s) for s in upgrade_path(engine, profile, mode, steps, weights)], []),
         "failed": failed,
     }

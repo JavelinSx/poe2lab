@@ -851,6 +851,33 @@ end
 return _poe2lab_json(out)""")
         return {r["id"]: r["lines"] for r in rows}
 
+    def damage_breakdown(self) -> dict | None:
+        """How PoB makes up one hit of the main skill (its Calcs tab): for each damage type the base (the weapon's
+        or the skill's own, added flat damage, the skill's base multiplier, damage gained or converted from other
+        types), the increases summed and the "more" multipliers, the hit, the enemy's mitigation and its share;
+        then the crit chance and multiplier and the uses a second. None: no hit (minions, PoB has no breakdown)."""
+        return self._json("""
+local env = build.calcsTab.calcsEnv
+if not env or not env.player.breakdown then return _poe2lab_json(nil) end
+local bd, out = env.player.breakdown, env.player.output
+local hand = (bd.MainHand and "MainHand") or (bd.OffHand and "OffHand") or nil
+local src = hand and bd[hand] or bd
+local o = hand and out[hand] or out
+local types = _poe2lab_array({})
+for _, dt in ipairs({ "Physical", "Lightning", "Cold", "Fire", "Chaos" }) do
+  local rows = src[dt]
+  if type(rows) == "table" and #rows > 0 then
+    local lines = _poe2lab_array({})
+    for _, r in ipairs(rows) do if type(r) == "string" then lines[#lines + 1] = r:gsub("%^%d", ""):gsub("%^x%x%x%x%x%x%x", "") end end
+    local t = (rows.damageTypes or {})[1] or {}
+    types[#types + 1] = { type = dt, lines = lines, base = t.base, inc = t.inc or false, more = t.more or false,
+                          total = t.total }
+  end
+end
+return _poe2lab_json({ hand = hand or "", types = types, critChance = o.CritChance or 0,
+  critMultiplier = o.CritMultiplier or 1, critEffect = o.CritEffect or 1, speed = o.Speed or out.Speed or 0,
+  averageHit = o.AverageHit or out.AverageHit or 0, hitChance = o.HitChance or out.HitChance or 100 })""")
+
     def gem_stat_values(self) -> list[dict]:
         """The enabled gems of the enabled socket groups with their stats' values at the gem's level (PoB's gem data:
         constant stats and the level's own) - `main`: in the main skill's group."""

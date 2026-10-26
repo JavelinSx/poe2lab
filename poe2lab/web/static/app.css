@@ -1746,3 +1746,26 @@ div.eg-q-mod { user-select: none; }
 .lp-weapons { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; }
 .lp-weapon { display: flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
 .lp-weapon.on { border-color: var(--gold); background: var(--gold-bg); }
+
+/* Overview: how the damage grows */
+.sc-head { gap: 8px; align-items: center; flex-wrap: wrap; }
+.sc-weapon { gap: 6px; align-items: center; }
+.sc-chain { font-size: 13px; line-height: 1.5; padding: 8px 10px; border-radius: 8px; background: var(--chip, rgba(127,127,127,.12)); }
+.sc-row { display: grid; grid-template-columns: 22px 1fr minmax(60px, 140px) 56px; gap: 8px; align-items: center; padding: 4px 0; }
+.sc-ico { display: flex; justify-content: center; opacity: .8; }
+.sc-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.sc-bar > i { display: block; height: 100%; background: var(--accent); }
+.sc-gain { text-align: right; }
+.sc-steps { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.sc-step { display: flex; flex-direction: column; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); min-width: 84px; position: relative; }
+.sc-step .sc-op { position: absolute; left: -9px; top: 50%; transform: translateY(-50%); font-weight: 700; color: var(--muted); background: var(--bg, var(--card)); padding: 0 1px; }
+.sc-step-l { font-size: 11px; color: var(--muted); }
+.sc-step.flat { border-color: #6aa0d8; }
+.sc-step.inc { border-color: #d8b56a; }
+.sc-step.more { border-color: #d87a6a; }
+.sc-step.sum { background: var(--chip, rgba(127,127,127,.12)); }
+.sc-rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.sc-rule { padding: 8px 10px; border-radius: 8px; border-left: 3px solid var(--line); background: var(--chip, rgba(127,127,127,.08)); }
+.sc-rule.flat { border-left-color: #6aa0d8; }
+.sc-rule.inc { border-left-color: #d8b56a; }
+.sc-rule.more { border-left-color: #d87a6a; }
