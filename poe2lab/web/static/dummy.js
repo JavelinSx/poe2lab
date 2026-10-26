@@ -5,7 +5,7 @@
 const DM_FIELD = { x0: -4, x1: 22, y0: -9, y1: 9 };  // metres shown
 const DM_KIND_COLOR = { normal: "#9aa3ad", rare: "#e8c547", boss: "#e0803a", pinnacle: "#d9534f", uber: "#b04ad9" };
 const DM_SKILL_COLORS = ["#5fb4ff", "#5fc98d", "#ffb347", "#c38bff", "#ff7aa8", "#7fe0e0", "#e0e070", "#ff8f5f"];
-const DM_STATES = ["shock", "freeze", "chill", "ignite", "armourBreak", "coldExposure", "fireExposure", "lightningExposure", "electrocute"];
+const DM_STATES = ["shock", "freeze", "chill", "ignite", "bleed", "armourBreak", "coldExposure", "fireExposure", "lightningExposure", "electrocute"];
 const DM = { cat: null, build: null, sc: null, res: null, timer: 0, token: 0 };
 
 const dmKey = () => "poe2lab.dummy:" + (state.build ? state.build.name : "");
@@ -159,7 +159,7 @@ function dmField(draw) {
       node.addEventListener("pointerup", up);
     });
   };
-  const dmg = DM.cat.filter((s) => s.kind === "damage");
+  const dmg = DM.cat.filter((s) => s.kind === "damage" || s.kind === "warcry");
   // curses: their zone (around the character when Blasphemy carries them)
   DM.cat.filter((s) => s.kind === "curse").forEach((s) => {
     const p = sc.curses[s.id];
@@ -242,20 +242,23 @@ function dmNotCounted(s) {
 // the panel: each skill's use and what it puts on the dummies in its area, the curses, the mirrors
 function dmPanel(draw) {
   const sc = DM.sc;
-  const dmg = DM.cat.filter((s) => s.kind === "damage");
+  // the damaging skills, and the warcries with none of their own: how often they go off counts (for each warcry
+  // recently, the corpses each one explodes)
+  const dmg = DM.cat.filter((s) => s.kind === "damage" || s.kind === "warcry");
   const card = (s, i) => {
     const p = sc.skills[s.id];
     const color = DM_SKILL_COLORS[i % DM_SKILL_COLORS.length];
     const mode = h("select", { onchange: (e) => { p.mode = e.target.value; dmChanged(); } },
-      ["spam", "cooldown", "interval", "rate", "sustain"].map((m) => h("option", { value: m, selected: p.mode === m }, t("dmMode_" + m))));
+      ["spam", "cooldown", "interval", "rate", "sustain", ...(s.corpses ? ["warcry"] : [])].map((m) => h("option", { value: m, selected: p.mode === m }, t("dmMode_" + m))));
     const field = p.mode === "spam" ? h("input", { type: "number", min: 0, max: 100, value: p.share, title: t("dmShareHint"), onchange: (e) => { p.share = +e.target.value; dmChanged(false); } })
       : p.mode === "interval" ? h("input", { type: "number", min: 0.1, step: 0.1, value: p.interval, onchange: (e) => { p.interval = +e.target.value; dmChanged(false); } })
         : p.mode === "rate" ? h("input", { type: "number", min: 0, step: 0.1, value: p.rate, onchange: (e) => { p.rate = +e.target.value; dmChanged(false); } }) : null;
     const unit = { spam: "%", interval: t("dmSec"), rate: t("dmPerSec") }[p.mode] || "";
-    const states = h("div", { class: "row at-chips" }, DM_STATES.slice(0, 5).map((k) => h("button", { class: "chip mt-filter small" + ((p.states || []).includes(k) ? " on" : ""),
+    const states = h("div", { class: "row at-chips" }, DM_STATES.filter((k, n) => n < 6 || (p.states || []).includes(k)).map((k) => h("button", { class: "chip mt-filter small" + ((p.states || []).includes(k) ? " on" : ""),
       onclick: () => { p.states = (p.states || []).includes(k) ? p.states.filter((x) => x !== k) : [...(p.states || []), k]; dmChanged(); } }, t("dmSt_" + k))));
     const facts = [s.projectile ? t("dmProj", s.projectiles, s.pierce >= 100 ? t("dmPierceAll") : s.pierce ? t("dmPierceN", s.pierce) : "") : t("dmArea", fmt(s.radius || s.radius2 || 1, 1)),
-      s.returns ? t("dmReturns") : null, s.cooldown ? t("dmCd", fmt(s.cooldown, 2)) : t("dmSpeed", fmt(s.speed, 2)), t("dmPerUse", fmt(s.perUse))].filter(Boolean).join(" · ");
+      s.returns ? t("dmReturns") : null, s.cooldown ? t("dmCd", fmt(s.cooldown, 2)) : t("dmSpeed", fmt(s.speed, 2)),
+      s.kind === "warcry" ? t("dmWarcryOnly") : t("dmPerUse", fmt(s.perUse))].filter(Boolean).join(" · ");
     return h("div", { class: "dm-skill" + (p.on ? "" : " off") },
       h("div", { class: "row" }, h("input", { type: "checkbox", checked: p.on, onchange: (e) => { p.on = e.target.checked; dmChanged(); } }),
         h("span", { class: "dm-dot", style: `background:${color}` }), gemName(s.name), s.triggered ? h("span", { class: "chip tag small" }, t("dmTriggered")) : null,

@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass
 
 from .. import knowledge
+from ..engine.luahost import lua_string
 from .unmodeled import _times
 
 # a dummy's kind -> PoB's Configuration (enemyIsBoss; rares by their own condition)
@@ -28,7 +29,20 @@ KINDS = {"normal": {"enemyIsBoss": "None"}, "rare": {"enemyIsBoss": "None", "con
 STATES = {"shock": "conditionEnemyShocked", "freeze": "conditionEnemyFrozen", "chill": "conditionEnemyChilled",
           "ignite": "conditionEnemyIgnited", "armourBreak": "conditionEnemyArmourBroken",
           "coldExposure": "conditionEnemyColdExposure", "fireExposure": "conditionEnemyFireExposure",
-          "lightningExposure": "conditionEnemyLightningExposure", "electrocute": "conditionEnemyElectrocuted"}
+          "lightningExposure": "conditionEnemyLightningExposure", "electrocute": "conditionEnemyElectrocuted",
+          "bleed": "conditionEnemyBleeding"}
+# what a skill puts on what it hits, read from PoB: an ailment its hits all but always inflict (its chance, %); what
+# the build can do at all (PoB's flags: breaking armour, exposures) - the default states of its area on the dummy
+APPLIES_CHANCE = 50
+APPLY_FLAGS = {"armourBreak": "Condition:CanArmourBreak", "fireExposure": "Condition:CanApplyFireExposure",
+               "coldExposure": "Condition:CanApplyColdExposure", "lightningExposure": "Condition:CanApplyLightningExposure"}
+# Warcries: how many the build used in the last 4 seconds and how many different ones - what "for each time you've
+# Warcried Recently" (PoB's multiplier) and "for each different Warcry" (a line PoB does not read) count; a corpse
+# exploded by each warcry (Warcaller's Bellow) is PoB's monster explosion, used once per warcry on a pack
+WARCRY_RECENT = 4.0
+CORPSE_SKILL = "On Kill Monster Explosion"
+_PER_DIFFERENT_WARCRY = re.compile(r"^(\d+)% increased Damage for each different Warcry you've used Recently$", re.I)
+_WARCRY_CORPSES = re.compile(r"Warcries Explode Corpses", re.I)
 NOT_DAMAGE = {"Buff", "Persistent", "Aura", "Herald"}  # a damaging movement skill (a warp), a warcry still count
 DUMMY_RADIUS = 0.6  # metres: how wide a dummy is for a projectile to touch it
 # how wide each kind is by default (a pinnacle boss is a big target; the player sets it on the field)
@@ -193,6 +207,31 @@ def crystal_spots(c: dict, tx: float, ty: float, use: int = 0) -> list[tuple[flo
     return [(round(x, 2), round(y, 2)) for x, y in out]
 
 
+def _flag(engine, name: str) -> bool:
+    """A flag of the build's main calculation (what the build can do: break armour, apply exposure)."""
+    return bool(engine._json(f"""
+local env = build.calcsTab.mainEnv
+return _poe2lab_json(env ~= nil and env.player.modDB:Flag(nil, {lua_string(name)}) == true)"""))
+
+
+def _build_lines(engine, items: dict | None = None) -> list[str]:
+    """The lines of the build's passives and gear (what a build-wide rule reads)."""
+    lines = [line for ls in engine.node_lines().values() for line in ls]
+    for it in (items or {}).values():
+        lines += [m["line"] for k in ("implicit", "explicit", "enchant", "runes") for m in it.get(k) or []]
+    return lines
+
+
+def warcry_corpses(engine, items: dict | None = None) -> bool:
+    """Whether the build's warcries explode corpses (Warcaller's Bellow)."""
+    return any(_WARCRY_CORPSES.search(line) for line in _build_lines(engine, items))
+
+
+def per_different_warcry(engine) -> float:
+    """"N% increased Damage for each different Warcry you've used Recently" of the build (PoB does not read it)."""
+    return sum(float(m.group(1)) for line in _build_lines(engine) if (m := _PER_DIFFERENT_WARCRY.match(line.strip())))
+
+
 def use_hit(o: dict) -> float:
     """One use's hit on one target as PoB has it: its damage per second over its uses per second; a skill PoB has
     no rate for (triggered: a shield's wave a warcry sets off) by its hit - its own, its weapon's - or, failing
@@ -228,6 +267,8 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
     parsed: dict[str, bool] = {}
     can_parse = lambda line: parsed.setdefault(line, engine.can_parse_mod(line))  # noqa: E731
     shown = 2 if engine.second_weapon_set() else 1
+    build_applies = [k for k, flag in APPLY_FLAGS.items() if _flag(engine, flag)]
+    corpses = warcry_corpses(engine, items)
     for g in groups:
         if not g["enabled"]:
             continue
@@ -242,7 +283,8 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
             kind = ("mirror" if a["name"] == "Mirror of Refraction" else "curse" if "AppliesCurse" in types
                     else "meta" if "Meta" in types or a["name"].startswith("Cast on") or a["name"] == "Blasphemy"
                     else "damage" if (total or use_hit(o) or any(_num(o, k) for k in DOT_KEYS))
-                    and not types & NOT_DAMAGE else "other")
+                    and not types & NOT_DAMAGE else "warcry" if "Warcry" in types else "other")
+            applies = [st for st, key in (("ignite", "IgniteChance"), ("bleed", "BleedChance")) if _num(o, key) >= APPLIES_CHANCE]
             ws = g.get("weaponSet") or shown  # the set the skill is used with (both: the one the build shows)
             beyond = beyond_pob(gaps, g, a["name"], supports, items, ws, types, can_parse)
             out.append({
@@ -253,6 +295,8 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
                 "sustained": "Sustained" in types and "Projectile" not in types,  # a storm that stands and strikes
                 "travel": bool(types & {"Travel", "Movement"}),
                 "types": sorted(types), "supports": supports, "inAura": aura and kind == "curse",
+                "warcry": "Warcry" in types, "applies": applies + (build_applies if kind == "damage" else []),
+                "corpses": corpses and a["name"] == CORPSE_SKILL,  # exploded by each warcry, on a pack
                 "projectile": "Projectile" in types, "speed": speed,
                 "perUse": use_hit(o), "dps": total or _num(o, "CombinedDPS"),
                 "dot": sum(_num(o, k) for k in DOT_KEYS),
@@ -418,6 +462,19 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     if mirror_skill and scenario.get("mirrorCopies"):  # what the player sees come out of one mirror
         mirror_skill = {**mirror_skill, "copies": max(1, min(int(scenario["mirrorCopies"]), 20))}
 
+    # warcries: how often the build uses them - each explodes the pack's corpses (Warcaller's Bellow), and the
+    # damage "for each (different) warcry used recently" counts them
+    warcry_rate = sum(uses_per_second(by_id[i], p) for i, p in places.items() if by_id[i].get("warcry"))
+    different = sum(1 for i, p in places.items() if by_id[i].get("warcry") and uses_per_second(by_id[i], p) > 0)
+    recent = min(100, round(warcry_rate * WARCRY_RECENT))
+    warcry_cfg = {"conditionUsedWarcryRecently": True, "multiplierWarcryUsedRecently": recent} if recent else {}
+    per_different = per_different_warcry(engine) if different else 0.0
+
+    def rate_of(s: dict, p: dict) -> float:
+        if p.get("mode") == "warcry":  # with each warcry, where there are corpses: a pack, not a lone boss
+            return warcry_rate if len(dummies) > 1 else 0.0
+        return uses_per_second(s, p)
+
     # each dummy's state: the ailments the skills put on it, the curses whose zone it is in
     states: dict[str, set] = {d.id: set(scenario.get("always") or []) for d in dummies}
     for sid, p in places.items():
@@ -447,11 +504,14 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     cache: dict[tuple, dict] = {}
 
     extra = tuple(scenario.get("mods") or ())  # a candidate's lines on the whole build (check_on_dummy)
+    if per_different:
+        extra += (f"{per_different * different:g}% increased Damage",)
 
     def damage(s: dict, d: Dummy, mods: tuple = ()) -> tuple[float, float]:
         key = (s["id"], d.kind, tuple(sorted(states[d.id])), tuple(sorted(curses[d.id])), mods)
         if key not in cache:
-            cfg = {"enemyLevel": level, **KINDS[d.kind], **{STATES[x]: True for x in states[d.id]}}
+            cfg = {**(scenario.get("config") or {}), "enemyLevel": level, **KINDS[d.kind], **warcry_cfg,
+                   **{STATES[x]: True for x in states[d.id]}}
             off = [(c["group"], c["index"]) for c in curse_gems if c["id"] not in curses[d.id]]
             if s.get("statSet"):  # a crystal's explosion: the skill's own stat set for it
                 with engine.shown_stat_set(s["group"], s["name"], s["statSet"]):
@@ -533,7 +593,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         s = by_id[sid]
         if s["kind"] != "damage" or sid in flown_ids:
             continue
-        ups = uses_per_second(s, p)
+        ups = rate_of(s, p)
         hits = hits_per_use(s, p, dummies, mirrors, share if mirror_rate else 1.0)
         if p.get("split"):  # one target a hit (a storm's strikes): its hits shared by the dummies in its area
             inside = sum(1 for n in hits.values() if n)
@@ -815,9 +875,11 @@ def _preset(kind: str, n: int) -> list[dict]:
 def default_scenario(catalogue: list[dict]) -> dict:
     """The dummy page's new scenario (dummy.js dmDefault): a pack of 20, the strongest spammable skill spammed, the
     ones with a cooldown on it, the triggered ones once a second, curses at the pack, mirrors around the character."""
-    dmg = [s for s in catalogue if s["kind"] == "damage"]
+    dmg = [s for s in catalogue if s["kind"] in ("damage", "warcry")]
 
     def mode(s: dict) -> str:
+        if s.get("corpses"):  # a corpse every warcry explodes
+            return "warcry"
         # set off by something (a trigger, a warcry, a kill: PoB has no rate of its own for it): once a second; a
         # warcry with no cooldown (its cooldown bypassed by Endurance Charges): every few seconds, not spammed
         if s["triggered"] or not s.get("speed"):
@@ -826,9 +888,11 @@ def default_scenario(catalogue: list[dict]) -> dict:
             return "sustain"
         if s["cooldown"]:
             return "cooldown"
-        return "interval" if "Warcry" in s.get("types", ()) else "spam"
+        # a warcry with no damage of its own (its cooldown ignored): every few seconds; a damaging one is spammed
+        return "interval" if s.get("kind") == "warcry" else "spam"
     spam = max((s for s in dmg if mode(s) == "spam" and not s["travel"]), key=lambda s: s["dps"], default=None)
-    sk = {s["id"]: {"on": True, "x": 9, "y": 0, "states": [], "split": bool(s["sustained"]), "sim": True, "speed": 4,
+    sk = {s["id"]: {"on": True, "x": 9, "y": 0, "states": list(s.get("applies") or []), "split": bool(s["sustained"]),
+                    "sim": True, "speed": 4,
                     "range": PROJECTILE_RANGE, "width": PROJECTILE_RADIUS, "critPerPierce": 0, "rate": 1, "interval": 4,
                     "mode": mode(s), "share": 100 if s is spam else 0} for s in dmg}
     curses = {s["id"]: {"on": True, "x": 9, "y": 0} for s in catalogue if s["kind"] == "curse"}

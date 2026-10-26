@@ -148,13 +148,17 @@ def test_shares_that_moved_a_little_count_nothing_anew():
 def test_the_default_dummy_spams_the_strongest_and_uses_the_rest_as_they_go():
     skill = {"kind": "damage", "cooldown": 0, "triggered": False, "travel": False, "sustained": False, "speed": 1, "types": []}
     cat = [skill | {"id": "1:1", "dps": 5}, skill | {"id": "2:1", "dps": 9}, skill | {"id": "3:1", "cooldown": 2, "dps": 9},
-           skill | {"id": "6:1", "dps": 50, "types": ["Warcry"]}, skill | {"id": "7:1", "dps": 70, "speed": 0},
+           skill | {"id": "6:1", "dps": 0, "kind": "warcry", "types": ["Warcry"]}, skill | {"id": "7:1", "dps": 70, "speed": 0},
+           skill | {"id": "8:1", "dps": 1, "types": ["Warcry"], "applies": ["bleed"]}, skill | {"id": "9:1", "dps": 1, "corpses": True},
            {"id": "4:1", "kind": "curse"}, {"id": "5:1", "kind": "mirror"}]
     sc = dummy.default_scenario(cat)
     assert sc["skills"]["2:1"]["share"] == 100 and sc["skills"]["1:1"]["share"] == 0
     assert sc["skills"]["3:1"]["mode"] == "cooldown" and "4:1" in sc["curses"]
     # a warcry its charges let go off cooldown: every few seconds; a skill PoB has no rate for (on kill): a rate
     assert sc["skills"]["6:1"]["mode"] == "interval" and sc["skills"]["7:1"]["mode"] == "rate"
+    # a damaging warcry spammed (its share is the player's), its ailment on what it hits; the corpses with each warcry
+    assert sc["skills"]["8:1"]["mode"] == "spam" and sc["skills"]["8:1"]["states"] == ["bleed"]
+    assert sc["skills"]["9:1"]["mode"] == "warcry"
     assert len(sc["dummies"]) == 20 and len(sc["mirrors"]) == 4
 
 
@@ -176,3 +180,31 @@ def test_every_number_s_damage_is_the_dummy_s_mix():
         assert abs(e.what_if()["CombinedDPS"] - own[(g2, a2)]) < 1e-6 * max(1.0, own[(g2, a2)])
     assert abs(e.what_if()["CombinedDPS"] - mixed) < 1e-6 * max(1.0, mixed)  # the mix again after it
     assert e.skill_damage() and abs(e.what_if()["CombinedDPS"] - mixed) < 1e-6 * max(1.0, mixed)
+
+
+def test_warcries_count_their_corpses_and_their_uses(monkeypatch):
+    """A corpse explosion with each warcry on a pack, none on a lone boss; the warcries' count in PoB's config."""
+    seen = []
+
+    class E:
+        def set_main_skill(self, *a): pass
+        def what_if(self, config=None, **k):
+            seen.append(config)
+            return {"TotalDPS": 100.0, "Speed": 1.0, "CombinedDPS": 100.0}
+        def skill_groups(self): return []
+    monkeypatch.setattr(dummy, "per_different_warcry", lambda e: 20.0)
+    base = {"projectile": False, "radius": 3.0, "radius2": 0, "projectiles": 1, "pierce": 0, "returns": False,
+            "kind": "damage", "speed": 1.0, "cooldown": 0, "sustained": False, "group": 1, "index": 1, "types": []}
+    cat = [base | {"id": "1:1", "name": "Seismic Cry", "warcry": True},
+           base | {"id": "2:1", "name": "Infernal Cry", "kind": "warcry", "warcry": True},
+           base | {"id": "3:1", "name": "On Kill Monster Explosion", "corpses": True}]
+    pack = [{"id": f"d{i}", "x": 9 + i * 0.3, "y": 0} for i in range(5)]
+    sc = {"dummies": pack, "skills": {"1:1": {"mode": "spam", "share": 100, "x": 9, "y": 0},
+                                      "2:1": {"mode": "interval", "interval": 4, "x": 9, "y": 0},
+                                      "3:1": {"mode": "warcry", "x": 9, "y": 0}}}
+    r = dummy.calc(E(), sc, cat)
+    rows = {x["name"]: x for x in r["skills"]}
+    assert rows["On Kill Monster Explosion"]["uses"] == 1.25  # 1 Seismic + 0.25 Infernal a second
+    assert seen[-1]["multiplierWarcryUsedRecently"] == 5 and seen[-1]["conditionUsedWarcryRecently"]
+    alone = dummy.calc(E(), sc | {"dummies": pack[:1]}, cat)
+    assert {x["name"]: x for x in alone["skills"]}["On Kill Monster Explosion"]["dps"] == 0  # no corpses by a lone boss

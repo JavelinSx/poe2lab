@@ -3877,7 +3877,7 @@ def _first_damage_mix():
     def compute():
         with dummy.keep_main(session.engine):
             catalogue = dummy.skills(session.engine, _game_texts("ru"))
-            scenario = _dummy_scenario() or dummy.default_scenario(catalogue)
+            scenario = (_dummy_scenario() or dummy.default_scenario(catalogue)) | {"config": session.profile.config()}
             try:
                 result = dummy.calc(session.engine, scenario, catalogue)
             except Exception as err:  # noqa: BLE001 - without it the main skill's damage is every number's, as before
@@ -3918,7 +3918,8 @@ def dummy_calc(req: DummyScenario, build: str | None = None):
         session.require(build)
         with dummy.keep_main(session.engine):
             catalogue = _dummy_catalogue()
-            result = dummy.calc(session.engine, req.scenario, catalogue)
+            # the enemy the build is counted against (its Rage, its map) under the dummy's own settings
+            result = dummy.calc(session.engine, req.scenario | {"config": session.profile.config()}, catalogue)
             mix = dummy.mix_of(session.engine, catalogue, result, session.profile.config())
         _dummy_path().write_text(json.dumps(req.scenario, ensure_ascii=False), encoding="utf-8")
         changed = bool(mix) and dummy.mix_changed(session.bp.damage_mix, mix)
@@ -3948,6 +3949,7 @@ def dummy_check(req: DummyCheck, build: str | None = None):
         bad = [line for c in req.candidates for line in c.get("mods") or [] if not session.engine.can_parse_mod(line)]
         if bad:
             raise HTTPException(400, f"PoB не понимает строку: {bad[0]!r}")
+        scenario = scenario | {"config": session.profile.config()}
         return _json(dummy.check_on_dummy(session.engine, scenario, req.candidates, _game_texts("ru")))
 
 
