@@ -29,7 +29,7 @@ STATES = {"shock": "conditionEnemyShocked", "freeze": "conditionEnemyFrozen", "c
           "ignite": "conditionEnemyIgnited", "armourBreak": "conditionEnemyArmourBroken",
           "coldExposure": "conditionEnemyColdExposure", "fireExposure": "conditionEnemyFireExposure",
           "lightningExposure": "conditionEnemyLightningExposure", "electrocute": "conditionEnemyElectrocuted"}
-NOT_DAMAGE = {"Buff", "Persistent", "Aura", "Herald", "Warcry"}  # a damaging movement skill (a warp) still counts
+NOT_DAMAGE = {"Buff", "Persistent", "Aura", "Herald"}  # a damaging movement skill (a warp), a warcry still count
 DUMMY_RADIUS = 0.6  # metres: how wide a dummy is for a projectile to touch it
 # how wide each kind is by default (a pinnacle boss is a big target; the player sets it on the field)
 KIND_RADIUS = {"normal": 0.6, "rare": 0.8, "boss": 2.0, "pinnacle": 2.5, "uber": 2.5}
@@ -193,6 +193,19 @@ def crystal_spots(c: dict, tx: float, ty: float, use: int = 0) -> list[tuple[flo
     return [(round(x, 2), round(y, 2)) for x, y in out]
 
 
+def use_hit(o: dict) -> float:
+    """One use's hit on one target as PoB has it: its damage per second over its uses per second; a skill PoB has
+    no rate for (triggered: a shield's wave a warcry sets off) by its hit - its own, its weapon's - or, failing
+    those, its whole damage less what goes over time."""
+    speed = _num(o, "Speed")
+    if speed and _num(o, "TotalDPS"):
+        return _num(o, "TotalDPS") / speed
+    hit = _num(o, "AverageHit") or _num(o, "MainHand.AverageHit") or _num(o, "OffHand.AverageHit")
+    if hit:
+        return hit
+    return max(0.0, _num(o, "CombinedDPS") - sum(_num(o, k) for k in DOT_KEYS))
+
+
 def _num(o: dict, key: str) -> float:
     v = o.get(key)
     return float(v) if isinstance(v, (int, float)) else 0.0
@@ -228,7 +241,7 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
             total = _num(o, "TotalDPS")
             kind = ("mirror" if a["name"] == "Mirror of Refraction" else "curse" if "AppliesCurse" in types
                     else "meta" if "Meta" in types or a["name"].startswith("Cast on") or a["name"] == "Blasphemy"
-                    else "damage" if (total or _num(o, "AverageHit") or any(_num(o, k) for k in DOT_KEYS))
+                    else "damage" if (total or use_hit(o) or any(_num(o, k) for k in DOT_KEYS))
                     and not types & NOT_DAMAGE else "other")
             ws = g.get("weaponSet") or shown  # the set the skill is used with (both: the one the build shows)
             beyond = beyond_pob(gaps, g, a["name"], supports, items, ws, types, can_parse)
@@ -241,7 +254,7 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
                 "travel": bool(types & {"Travel", "Movement"}),
                 "types": sorted(types), "supports": supports, "inAura": aura and kind == "curse",
                 "projectile": "Projectile" in types, "speed": speed,
-                "perUse": total / speed if speed else _num(o, "AverageHit"), "dps": total,
+                "perUse": use_hit(o), "dps": total or _num(o, "CombinedDPS"),
                 "dot": sum(_num(o, k) for k in DOT_KEYS),
                 "cooldown": _num(o, "Cooldown"), "duration": _num(o, "Duration"),
                 "radius": _num(o, "AreaOfEffectRadiusMetres"), "radius2": _num(o, "AreaOfEffectRadiusSecondaryMetres"),
@@ -447,9 +460,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             else:
                 engine.set_main_skill(s["group"], s["index"])
                 o = engine.what_if(config=cfg, disable_gems=_gem_pairs(engine, off), mods=list(extra + mods))
-            speed = _num(o, "Speed")
-            cache[key] = (_num(o, "TotalDPS") / speed if speed else _num(o, "AverageHit"),
-                          sum(_num(o, k) for k in DOT_KEYS))
+            cache[key] = (use_hit(o), sum(_num(o, k) for k in DOT_KEYS))
         return cache[key]
 
     rows, per_dummy = [], {d.id: 0.0 for d in dummies}
@@ -805,12 +816,21 @@ def default_scenario(catalogue: list[dict]) -> dict:
     """The dummy page's new scenario (dummy.js dmDefault): a pack of 20, the strongest spammable skill spammed, the
     ones with a cooldown on it, the triggered ones once a second, curses at the pack, mirrors around the character."""
     dmg = [s for s in catalogue if s["kind"] == "damage"]
-    spam = max((s for s in dmg if not s["cooldown"] and not s["triggered"] and not s["travel"] and not s["sustained"]),
-               key=lambda s: s["dps"], default=None)
+
+    def mode(s: dict) -> str:
+        # set off by something (a trigger, a warcry, a kill: PoB has no rate of its own for it): once a second; a
+        # warcry with no cooldown (its cooldown bypassed by Endurance Charges): every few seconds, not spammed
+        if s["triggered"] or not s.get("speed"):
+            return "rate"
+        if s["sustained"]:
+            return "sustain"
+        if s["cooldown"]:
+            return "cooldown"
+        return "interval" if "Warcry" in s.get("types", ()) else "spam"
+    spam = max((s for s in dmg if mode(s) == "spam" and not s["travel"]), key=lambda s: s["dps"], default=None)
     sk = {s["id"]: {"on": True, "x": 9, "y": 0, "states": [], "split": bool(s["sustained"]), "sim": True, "speed": 4,
                     "range": PROJECTILE_RANGE, "width": PROJECTILE_RADIUS, "critPerPierce": 0, "rate": 1, "interval": 4,
-                    "mode": "rate" if s["triggered"] else "sustain" if s["sustained"] else "cooldown" if s["cooldown"]
-                    else "spam", "share": 100 if s is spam else 0} for s in dmg}
+                    "mode": mode(s), "share": 100 if s is spam else 0} for s in dmg}
     curses = {s["id"]: {"on": True, "x": 9, "y": 0} for s in catalogue if s["kind"] == "curse"}
     mirrors = [{"x": round(3 * math.cos(i * math.pi / 2), 2), "y": round(3 * math.sin(i * math.pi / 2), 2)}
                for i in range(4)] if any(s["kind"] == "mirror" for s in catalogue) else []

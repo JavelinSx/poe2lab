@@ -146,13 +146,15 @@ def test_shares_that_moved_a_little_count_nothing_anew():
 
 
 def test_the_default_dummy_spams_the_strongest_and_uses_the_rest_as_they_go():
-    cat = [{"id": "1:1", "kind": "damage", "cooldown": 0, "triggered": False, "travel": False, "sustained": False, "dps": 5},
-           {"id": "2:1", "kind": "damage", "cooldown": 0, "triggered": False, "travel": False, "sustained": False, "dps": 9},
-           {"id": "3:1", "kind": "damage", "cooldown": 2, "triggered": False, "travel": False, "sustained": False, "dps": 9},
+    skill = {"kind": "damage", "cooldown": 0, "triggered": False, "travel": False, "sustained": False, "speed": 1, "types": []}
+    cat = [skill | {"id": "1:1", "dps": 5}, skill | {"id": "2:1", "dps": 9}, skill | {"id": "3:1", "cooldown": 2, "dps": 9},
+           skill | {"id": "6:1", "dps": 50, "types": ["Warcry"]}, skill | {"id": "7:1", "dps": 70, "speed": 0},
            {"id": "4:1", "kind": "curse"}, {"id": "5:1", "kind": "mirror"}]
     sc = dummy.default_scenario(cat)
     assert sc["skills"]["2:1"]["share"] == 100 and sc["skills"]["1:1"]["share"] == 0
     assert sc["skills"]["3:1"]["mode"] == "cooldown" and "4:1" in sc["curses"]
+    # a warcry its charges let go off cooldown: every few seconds; a skill PoB has no rate for (on kill): a rate
+    assert sc["skills"]["6:1"]["mode"] == "interval" and sc["skills"]["7:1"]["mode"] == "rate"
     assert len(sc["dummies"]) == 20 and len(sc["mirrors"]) == 4
 
 
