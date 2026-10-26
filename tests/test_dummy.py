@@ -226,3 +226,11 @@ def test_a_charge_spender_strikes_in_bursts_its_generator_refills():
     assert c["refill"] == 4 and c["time"] == 2.8
     assert abs(c["consumer"] - 17 / 2.8) < 1e-9 and abs(c["generator"] - 4 / 2.8) < 1e-9
     assert dummy.charge_cycle(flicker, ice, gain=8)["refill"] == 1  # the player's own number
+
+
+def test_a_weapon_that_spends_a_charge_to_crit_and_a_block_that_grants_one_are_read():
+    assert dummy._CRIT_BY_CHARGE.match("Attacks consume an Endurance Charge to Critically Hit").group(1) == "Endurance"
+    assert dummy._DAMAGE_LINE.search("Attacks consume an Endurance Charge to Critically Hit")
+    assert dummy._GAIN_ON_BLOCK.search("igneous_shield_gain_endurance_charge_on_block = 1").group(1) == "endurance"
+    assert dummy._IMBUES.search("Fully imbues Shield in 8 seconds").group(1) == "8"
+    assert dummy._SHATTERED.match("140% more Damage if destroyed by your Skills").group(1) == "140"

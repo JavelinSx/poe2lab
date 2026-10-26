@@ -53,8 +53,14 @@ _GAINS_CHARGE = re.compile(r"(\d+(?:\.\d+)?)% (?:Surpassing )?chance to gain an?
                            r"(?=.*?(per Combo expended))?", re.I)
 _RANDOM_CHARGE = re.compile(r"(\d+(?:\.\d+)?)% chance to grant an additional random Charge", re.I)
 COMBO_EXPENDED = 10
+# a weapon whose attacks spend a charge to crit (Nebuloch: "Attacks consume an Endurance Charge to Critically Hit",
+# a line PoB does not read): the attacks crit as often as the build gains that charge - the gains of its skills used
+# a second over the attacks a second of the skills on that weapon's set
+_CRIT_BY_CHARGE = re.compile(r"^Attacks consume an? (Power|Frenzy|Endurance) Charge to Critically Hit$", re.I)
+ALWAYS_CRIT = "Your Hits are always Critical Hits"
 # a skill triggered when its shield is fully imbued (Magma Barrier's Magma Spray): once per imbuing
 _IMBUES = re.compile(r"Fully imbues Shield in (\d+(?:\.\d+)?) seconds", re.I)
+_GAIN_ON_BLOCK = re.compile(r"gain_(power|frenzy|endurance)_charge_on_block", re.I)
 # a wall's segments deal more when the character's own skills shatter them (Shield Wall: slams, warcries, Shield
 # Charge) - the build has one of them, so they do
 _SHATTERED = re.compile(r"^(\d+)% more Damage if destroyed by your Skills$", re.I)
@@ -94,7 +100,8 @@ _AIM = re.compile(r"performing_action|^console_|precise_cursor|contact_(?:positi
                   r"desired_amount|^base_is_projectile$|modular_projectiles|check_for_targets|hit_frequency_variance",
                   re.I)
 # a gear line that may move a skill's damage (charges on kill, flask effects are the character's, not the skill's)
-_DAMAGE_LINE = re.compile(r"\b(?:damage|critical|projectile|pierce|chain|fork|return|spell|attack|cast|area)\b", re.I)
+_DAMAGE_LINE = re.compile(r"\b(?:damage|critical(?:ly)?|projectiles?|pierce|chain|fork|return|spells?|attacks?|cast|area)\b",
+                          re.I)
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 
@@ -356,6 +363,8 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
                 "burst": _num(o, "AverageBurstHits") or 1.0, "gains": charge_gains(own),
                 "imbue": next((float(m.group(1)) for line in own if (m := _IMBUES.search(line))), None),
                 "shattered": next((float(m.group(1)) for line in own if (m := _SHATTERED.match(line))), None),
+                "critCharge": next((m.group(1).title() for n in beyond["notCounted"] if n.get("item") and "Attack" in types
+                                    and (m := _CRIT_BY_CHARGE.match(n["text"]))), None),
             })
             if "IceCrystal" in types and kind == "damage":
                 out[-1]["crystal"] = c = _crystals(engine, g, i, a["name"], supports, o)
@@ -363,7 +372,13 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
     # a skill its group's buff sets off once the shield is imbued (Magma Barrier -> Magma Spray): once per imbuing
     for s in out:
         if s["triggered"] and not s["imbue"]:
-            s["imbue"] = next((x["imbue"] for x in out if x["group"] == s["group"] and x["imbue"]), None)
+            mate = next((x for x in out if x["group"] == s["group"] and x["imbue"]), None)
+            if mate:
+                s["imbue"] = mate["imbue"]
+                # what the imbued block grants besides ("... and grant you an Endurance Charge": the buff's stat)
+                for kind in {m.group(1).title() for n in mate["notCounted"] if not n.get("item")
+                             for m in [_GAIN_ON_BLOCK.search(n["text"])] if m}:
+                    s["gains"][kind] = s["gains"].get(kind, 0) + 1
             if kind == "mirror":  # how many copies a shattered mirror makes, how many mirrors at once
                 out[-1]["copies"] = int(round(_num(o, "ProjectileCount"))) or MIRROR_COPIES
                 out[-1]["limit"] = int(_gem_stat(engine, g, a["name"], "base_mirror_of_refraction_limit")) or MIRROR_LIMIT
@@ -540,6 +555,19 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         if p.get("mode") == "generator":  # refilling a consumer's charges: its share of the cycle
             return fed[s["id"]]["generator"] if s["id"] in fed else uses_per_second(s, p | {"mode": "spam"})
         return uses_per_second(s, p)
+    # attacks that spend a charge to crit (critCharge): the charges the build gains a second over the attacks spending
+    # them; the player's own share (critShare, %) when set
+    def gained(kind: str) -> float:
+        return sum((by_id[i].get("gains") or {}).get(kind, 0) * rate_of(by_id[i], p) for i, p in places.items())
+    spenders = {i: by_id[i]["critCharge"] for i, p in places.items() if by_id[i].get("critCharge")}
+    crit_share = {}
+    for kind in set(spenders.values()):
+        attacks = sum(rate_of(by_id[i], places[i]) for i, k in spenders.items() if k == kind)
+        for i, k in spenders.items():
+            if k == kind:
+                own = places[i].get("critShare")
+                crit_share[i] = (max(0.0, min(float(own), 100.0)) / 100 if own not in (None, "")
+                                 else min(1.0, gained(kind) / attacks) if attacks else 0.0)
     # a wall shattered by the character's own skills (a warcry, a slam, Shield Charge) deals its "more"
     shatters = any(s.get("warcry") or "Slam" in s["types"] or s["name"] == "Shield Charge" for s in catalogue)
 
@@ -595,7 +623,10 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
 
     def dot_of(s: dict, d: Dummy, ups: float) -> float:
         """The skill's damage over time on the dummy, each kept up as long as the skill's uses renew it."""
-        return sum(v * (min(1.0, ups * dur) if dur else 1.0) for v, dur in damage(s, d)[1])
+        return dot_of_mods(s, d, ups, ())
+
+    def dot_of_mods(s: dict, d: Dummy, ups: float, mods: tuple) -> float:
+        return sum(v * (min(1.0, ups * dur) if dur else 1.0) for v, dur in damage(s, d, mods)[1])
 
     rows, per_dummy = [], {d.id: 0.0 for d in dummies}
     # the projectile skills flown tick by tick (mirrors, piercing, returning); the rest by the layout alone
@@ -678,11 +709,16 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             if not n or not ups:
                 continue
             v = damage(s, d)[0] * n * ups + dot_of(s, d, ups)
+            if crit_share.get(sid):  # the attacks a charge makes crit
+                k = crit_share[sid]
+                crit = {**s, "id": sid + ":crit"}
+                v = (1 - k) * v + k * (damage(crit, d, (ALWAYS_CRIT,))[0] * n * ups + dot_of_mods(crit, d, ups, (ALWAYS_CRIT,)))
             on[d.id] = round(v)
             total += v
             per_dummy[d.id] += v
         rows.append({"id": sid, "name": s["name"], "uses": round(ups, 3), "dps": round(total), "dummies": on,
                      "hit": sum(1 for n in hits.values() if n),
+                     **({"critShare": round(crit_share[sid], 3), "critCharge": s["critCharge"]} if sid in crit_share else {}),
                      **({"cycle": {k: v for k, v in cycles[sid].items() if k != "generatorId"}} if sid in cycles else {}),
                      **({"feeds": next(c for c, v in cycles.items() if v["generatorId"] == sid)} if sid in fed else {})})
     rows.sort(key=lambda r: -r["dps"])

@@ -280,6 +280,10 @@ function dmPanel(draw) {
       p.on ? h("div", { class: "row small" }, mode, field, unit,
         h("label", { class: "row small", title: t("dmSplitHint") }, h("input", { type: "checkbox", checked: !!p.split, onchange: (e) => { p.split = e.target.checked; dmChanged(false); } }), t("dmSplit"))) : null,
       p.on ? charges : null,
+      // its weapon's attacks spend a charge to crit (Nebuloch): the share counted from the build's charges, or the player's
+      p.on && s.critCharge ? h("label", { class: "row small", title: t("dmCritChargeHint", t("dmCharge_" + s.critCharge)) }, t("dmCritCharge"),
+        h("input", { type: "number", min: 0, max: 100, step: 5, style: "width:60px", placeholder: t("dmAuto"), value: p.critShare ?? "",
+          onchange: (e) => { p.critShare = e.target.value === "" ? undefined : +e.target.value; dmChanged(false); } }), "%") : null,
       p.on ? states : null,
       p.on && s.projectile && !s.sustained ? dmFlight(s, p) : null,
       dmNotCounted(s));
@@ -325,6 +329,7 @@ function dmResult() {
         s.sim ? h("div", { class: "small" }, t("dmSimStats", fmt(s.sim.shattered, 1), fmt(s.sim.copiesPerCast, 1), fmt(s.sim.hitsPerCast, 1), fmt(s.sim.avgPierced, 1), s.sim.maxPierced, Math.max(0, ...(s.sim.inAir || [0])))) : null,
         s.sim && s.sim.crystalsPierced ? h("div", { class: "small" }, t("dmCrystalsPierced", fmt(s.sim.crystalsPierced, 1))) : null,
         s.crystals ? h("div", { class: "small" }, t("dmCrystalStats", s.crystals.perUse, fmt(s.crystals.broken, 1), s.crystals.alive)) : null,
+        s.critShare !== undefined ? h("div", { class: "small" }, t("dmCritShare", Math.round(s.critShare * 100), t("dmCharge_" + s.critCharge))) : null,
         s.cycle ? h("div", { class: "small" }, t("dmCycle", s.cycle.refill, fmt(s.cycle.gain, 1), fmt(s.cycle.burst), fmt(s.cycle.time, 2))) : null)))),
     (DM.mix || []).length ? h("div", { class: "action" }, t("mixNote", DM.mix.map((m) => `${trName(m.name)} ${Math.round(m.share * 100)}%`).join(", "))) : null,
     h("div", { class: "hint" }, t("dmHonest")));
