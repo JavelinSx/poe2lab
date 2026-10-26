@@ -580,11 +580,15 @@ function lvPickPanel(st) {
       h("button", { class: "ghost small", onclick: () => lvPick(st) }, t("lpOther"))),
     r.weapons ? h("div", { class: "small muted" }, t("lpTried"), " ", r.weapons.map(lpWeaponName).join(", ")) : null,
     h("div", { class: "hint" }, t("lpSub", r.tried, r.points - r.defence, r.defence)),
-    r.themes.length ? r.themes.map((th) => h("div", { class: "lp-theme" },
-      h("div", { class: "row" }, h("b", {}, t("lpTheme_" + th.theme)),
-        h("span", { class: "muted small" }, th.weapon.type ? t("lpWeapon", trItem(th.weapon.base)) : t("lpSpells")),
-        h("span", { class: "lp-bar" }, h("i", { style: `width:${Math.max(2, th.score / top * 100)}%` })),
-        h("button", { class: "ghost small", title: t("lpIntoHint"), onclick: () => lvPickInto(st, th) }, "→ ", t("lpInto"))),
+    // each theme folded: its kind of damage, weapon and damage on top, its skills under it; opened - the links in full
+    r.themes.length ? r.themes.map((th) => h("details", { class: "lp-theme" },
+      h("summary", {},
+        h("div", { class: "row" }, h("b", {}, t("lpTheme_" + th.theme)),
+          h("span", { class: "muted small" }, th.weapon.type ? trItem(th.weapon.base) : t("lpSpells")),
+          h("b", { class: "lp-score" }, fmt(th.score)),
+          h("span", { class: "lp-bar" }, h("i", { style: `width:${Math.max(2, th.score / top * 100)}%` })),
+          h("button", { class: "ghost small", title: t("lpIntoHint"), onclick: (ev) => { ev.preventDefault(); lvPickInto(st, th); } }, "→ ", t("lpInto"))),
+        h("div", { class: "lp-heads" }, th.skills.map((s) => h("span", {}, gemName(s.name), lpGuideBadge(s.guides))))),
       th.skills.map((s) => h("div", { class: "lp-link" },
         h("span", { class: "lp-gems" }, gemName(s.name), lpGuideBadge(s.guides), s.supports.map((x) => [" + ", gemName(x)])),
         h("span", { class: "muted small" }, t("lpDps", fmt(s.bare), fmt(s.dps), fmt(s.dpsTree))))),
@@ -604,8 +608,9 @@ function lpGuideBadge(g) {
 function lpGuidesPanel(st, r) {
   const rows = r.guides || [], later = r.guidesNotCounted || [];
   if (!rows.length && !later.length) return null;
-  return h("div", { class: "lp-theme lp-guides" },
-    h("div", { class: "row" }, h("b", {}, "📖 ", t("lpGuidesTitle")), h("span", { class: "hint" }, t("lpGuidesSub"))),
+  return h("details", { class: "lp-theme lp-guides" },
+    h("summary", {}, h("div", { class: "row" }, h("b", {}, "📖 ", t("lpGuidesTitle")), h("span", { class: "hint" }, t("lpGuidesSub"))),
+      h("div", { class: "lp-heads" }, rows.map((s) => h("span", {}, gemName(s.name))))),
     rows.map((s) => h("div", { class: "lp-link" },
       h("span", { class: "lp-gems" }, gemName(s.name), lpGuideBadge(s.guides), s.supports.map((x) => [" + ", gemName(x)])),
       h("span", { class: "muted small" }, s.weapon.type ? trItem(s.weapon.base) + " · " : "", t("lpDps2", fmt(s.bare), fmt(s.dps))),

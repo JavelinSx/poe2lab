@@ -1719,6 +1719,13 @@ div.eg-q-mod { user-select: none; }
 /* links picked by PoB for a levelling stage */
 .lp-theme { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
 .lp-link { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.lp-theme > summary { cursor: pointer; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.lp-theme > summary::-webkit-details-marker { display: none; }
+.lp-theme > summary > .row > b:first-child::before { content: "▸ "; color: var(--muted); }
+.lp-theme[open] > summary > .row > b:first-child::before { content: "▾ "; }
+.lp-heads { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.lp-theme[open] > summary > .lp-heads { display: none; }
+.lp-score { margin-left: auto; }
 .lp-guide { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--chip, rgba(127,127,127,.15)); margin-left: 6px; }
 .lp-guide.asc { outline: 1px solid var(--accent); }
 .lp-gems { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; }
