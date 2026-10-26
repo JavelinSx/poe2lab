@@ -44,6 +44,48 @@ def for_class(cls: str, ascendancy: str | None = None) -> list[dict]:
                   key=lambda s: (ascendancy not in s["ascendancies"], -s["votes"], s["source"] != "maxroll"))
 
 
+def _picks() -> list[dict]:
+    """Starter overviews' picks (a source with "picks": "top 10 builds for the league start" - each build's class,
+    what it levels with and what it moves to); the research base is the player's own, so none without it."""
+    out = []
+    for f in sorted(TRANSCRIPTS.glob("*/claims.json")):
+        try:
+            claims = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out += [p | {"source": claims["title"]} for p in claims.get("picks") or []]
+    return out
+
+
+def guide_skills(cls: str, ascendancy: str | None = None) -> dict[str, dict]:
+    """The skills players' guides use for the class: name -> {sources: their titles, main: the build's main skill
+    (not only levelling), from: the level a guide moves to it at, ascendancy: a guide of this ascendancy}."""
+    out: dict[str, dict] = {}
+
+    def add(name: str, source: str, main: bool, level: int | None, asc: bool):
+        s = out.setdefault(name, {"sources": [], "main": False, "from": None, "ascendancy": False})
+        if source not in s["sources"]:
+            s["sources"].append(source)
+        s["main"] |= main
+        s["ascendancy"] |= asc
+        if level and (s["from"] is None or level < s["from"]):
+            s["from"] = level
+
+    for st in for_class(cls, ascendancy):
+        asc = ascendancy in st["ascendancies"]
+        for sk in st["skills"]:
+            add(sk["name"], st["title"], sk["name"] == st["mainSkill"], sk["level"], asc)
+    for p in _picks():
+        if p["class"] != cls:
+            continue
+        asc = ascendancy is not None and p.get("ascendancy") == ascendancy
+        for name in p.get("leveling") or []:
+            add(name, p["source"], False, None, asc)
+        for name in p.get("main") or []:
+            add(name, p["source"], True, p.get("mainFrom"), asc)
+    return out
+
+
 # ---------- making data/starters.json ----------
 
 def _gem_names(engine) -> tuple[dict, dict]:

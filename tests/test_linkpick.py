@@ -38,3 +38,21 @@ def test_a_druid_s_form_is_its_skills_theme():
     assert linkpick.form_of({"types": ["Attack", "Bear", "Slam", "Travel"]}) == "bear"
     assert linkpick.form_of({"types": ["Attack", "Wyvern"]}) == "wyvern"
     assert linkpick.form_of({"types": ["Spell", "Cold"]}) is None
+
+
+def test_guides_skills_of_the_class_merge_starters_and_overview_picks(monkeypatch):
+    from poe2lab import starters
+    monkeypatch.setattr(starters, "load", lambda: [
+        {"class": "Monk", "ascendancies": ["Invoker"], "votes": 1, "source": "video", "title": "Monk video",
+         "mainSkill": "Ice Strike", "skills": [{"name": "Ice Strike", "level": 1}, {"name": "Storm Wave", "level": 22}]},
+        {"class": "Witch", "ascendancies": [], "votes": 1, "source": "video", "title": "Witch", "mainSkill": "Spark",
+         "skills": [{"name": "Spark", "level": 1}]}])
+    monkeypatch.setattr(starters, "_picks", lambda: [
+        {"class": "Monk", "ascendancy": "Martial Artist", "leveling": ["Storm Wave"], "main": ["Whirling Assault"],
+         "mainFrom": 41, "source": "Top 10"}])
+    g = starters.guide_skills("Monk", "Martial Artist")
+    assert set(g) == {"Ice Strike", "Storm Wave", "Whirling Assault"}
+    assert g["Storm Wave"]["sources"] == ["Monk video", "Top 10"] and g["Storm Wave"]["ascendancy"]
+    assert g["Whirling Assault"] == {"sources": ["Top 10"], "main": True, "from": 41, "ascendancy": True}
+    assert g["Ice Strike"]["main"] and not g["Ice Strike"]["ascendancy"]
+    assert linkpick._guide(g, "Spark") is None

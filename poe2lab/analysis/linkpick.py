@@ -6,12 +6,16 @@ gets the 2-3 skills that deal the most with one weapon (spells go with any), and
 most on their damage, about DEFENCE_SHARE on defence.
 
 The character is plain: no gear but the weapon (a normal base of the type, the highest the level wears), no tree but
-the one made here. A rough comparison of skills on equal terms - what a levelling character would get from them."""
+the one made here. A rough comparison of skills on equal terms - what a levelling character would get from them.
+
+Players' guides for the class (poe2lab.starters.guide_skills: the league starters, the maxroll guides, the starter
+overviews) speak for skills PoB alone may rank lower: each skill they use is given supports whatever its bare damage,
+marked with its guides in the themes, and those not in a theme are listed apart (guides)."""
 import math
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-from .. import newbuild
+from .. import newbuild, starters
 from .leveling import _gem_level
 from .report import defence_weights
 from .threats import MapProfile, survivable_hits
@@ -101,8 +105,10 @@ def inputs(base_engine, level: int, ascendancy_id: str | None = None) -> dict:
     asc = ascendancy_id or next((a["id"] for c in newbuild.classes(base_engine) for a in c["ascendancies"]
                                  if a["name"] == info.get("ascendancy")), None) or next(
         (a["id"] for c in newbuild.classes(base_engine) if c["name"] == info["class"] for a in c["ascendancies"]), None)
+    cls, asc_name = next(((c["name"], a["name"]) for c in newbuild.classes(base_engine) for a in c["ascendancies"]
+                          if a["id"] == asc), (info["class"], None))
     return {"level": level, "xml": newbuild.empty_build(base_engine, asc, level), "catalog": base_engine.gem_catalog(),
-            "bases": base_engine.item_bases()}
+            "bases": base_engine.item_bases(), "guides": starters.guide_skills(cls, asc_name)}
 
 
 SPELLS = "spell"  # the choice "spells" in the weapon list: the skills that need no weapon
@@ -120,6 +126,7 @@ def run(ctx: dict, workers: int = WORKERS, chosen: list[str] | None = None) -> d
     """The pick on `inputs`, in `workers` engines side by side; `chosen`: the weapon types (and SPELLS) to try - the
     player's choice; None: all of them."""
     level, xml, catalog, bases = ctx["level"], ctx["xml"], ctx["catalog"], ctx["bases"]
+    guides = ctx.get("guides") or {}
     config = MapProfile.for_level(level).config()
     points = min(TREE_POINTS, max(0, level - 1))
     defence = round(points * DEFENCE_SHARE)
@@ -206,6 +213,11 @@ def run(ctx: dict, workers: int = WORKERS, chosen: list[str] | None = None) -> d
         short = []
         for theme in sorted({r["theme"] for r in rows}):
             short += sorted((r for r in rows if r["theme"] == theme), key=lambda r: -r["dps"])[:SHORTLIST]
+        # a skill the guides use: its best weapon's row too, whatever its bare damage
+        for name in sorted(guides):
+            mine = sorted((r for r in rows if r["gem"]["name"] == name), key=lambda r: -r["dps"])
+            if mine and not any(r["gem"]["name"] == name for r in short):
+                short.append(mine[0])
         linked_rows = list(ex.map(linked, short))
         themes = [_package(theme, [r for r in linked_rows if r["theme"] == theme])
                   for theme in sorted({r["theme"] for r in linked_rows})]
@@ -217,10 +229,35 @@ def run(ctx: dict, workers: int = WORKERS, chosen: list[str] | None = None) -> d
         t["tree"] = tree
         for s in t["skills"]:
             s["dpsTree"] = tree["dps"].get(s["name"], s["dps"])
+            s["guides"] = _guide(guides, s["name"])
         t["score"] = sum(s["dpsTree"] for s in t["skills"])
     themes.sort(key=lambda t: -t["score"])
+    # the guides' skills no theme took: each with its supports and its damage, the guides' own first
+    shown = {s["name"] for t in themes for s in t["skills"]}
+    apart = {}
+    for r in sorted(linked_rows, key=lambda r: -r["dps"]):
+        name = r["gem"]["name"]
+        if name in guides and name not in shown and name not in apart:
+            apart[name] = {"name": name, "id": r["gem"]["id"], "level": r["level"], "theme": r["theme"],
+                           "weapon": {"type": r["weapon"], "base": r["base"]}, "supports": r["supports"],
+                           "supportIds": r["supportIds"], "dps": round(r["dps"]), "bare": round(r["bare"]),
+                           "guides": _guide(guides, name)}
+    apart_rows = sorted(apart.values(), key=lambda g: (not g["guides"]["ascendancy"], not g["guides"]["main"],
+                                                         -len(g["guides"]["sources"]), -g["dps"]))
+    # the guides' skills PoB cannot count here (a minion of a tamed beast, a skill of a weapon not picked...)
+    counted = shown | set(apart)
+    gems = {g["name"]: g for g in catalog}
+    unknown = [{"name": n, "level": _gem_level(gems[n]) if n in gems else None, "guides": _guide(guides, n)}
+               for n in sorted(guides) if n not in counted and n in gems and not gems[n]["support"]]
     return {"level": level, "points": points, "defence": defence, "tried": len(tries), "themes": themes,
-            "weapons": sorted(chosen) if chosen is not None else None}
+            "weapons": sorted(chosen) if chosen is not None else None, "guides": apart_rows,
+            "guidesNotCounted": unknown}
+
+
+def _guide(guides: dict, name: str) -> dict | None:
+    """What the guides say of a skill (starters.guide_skills), or None: not in them."""
+    g = guides.get(name)
+    return g and {"sources": g["sources"], "main": g["main"], "from": g["from"], "ascendancy": g["ascendancy"]}
 
 
 def _drop(e, group: int):

@@ -586,12 +586,32 @@ function lvPickPanel(st) {
         h("span", { class: "lp-bar" }, h("i", { style: `width:${Math.max(2, th.score / top * 100)}%` })),
         h("button", { class: "ghost small", title: t("lpIntoHint"), onclick: () => lvPickInto(st, th) }, "→ ", t("lpInto"))),
       th.skills.map((s) => h("div", { class: "lp-link" },
-        h("span", { class: "lp-gems" }, gemName(s.name), s.supports.map((x) => [" + ", gemName(x)])),
+        h("span", { class: "lp-gems" }, gemName(s.name), lpGuideBadge(s.guides), s.supports.map((x) => [" + ", gemName(x)])),
         h("span", { class: "muted small" }, t("lpDps", fmt(s.bare), fmt(s.dps), fmt(s.dpsTree))))),
       h("div", { class: "small" }, h("span", { class: "muted" }, t("lpTreeDamage")), " ",
         th.tree.damage.map((n) => trName(n.name)).join(", ") || "—"),
       h("div", { class: "small" }, h("span", { class: "muted" }, t("lpTreeDefence")), " ",
-        th.tree.defence.map((n) => trName(n.name)).join(", ") || "—"))) : h("p", { class: "muted" }, t("lpNone")));
+        th.tree.defence.map((n) => trName(n.name)).join(", ") || "—"))) : h("p", { class: "muted" }, t("lpNone")),
+    lpGuidesPanel(st, r));
+}
+// a skill players' guides use for the class: a badge, its guides in the hint
+function lpGuideBadge(g) {
+  if (!g) return null;
+  return h("span", { class: "lp-guide" + (g.ascendancy ? " asc" : ""), title: t("lpGuideHint", g.sources.join(" · ")) },
+    "📖 ", g.main ? t("lpGuideMain") : t("lpGuideLv"), g.sources.length > 1 ? ` ×${g.sources.length}` : "");
+}
+// the guides' skills no theme took (with their links, as a theme of one), and those PoB could not count here
+function lpGuidesPanel(st, r) {
+  const rows = r.guides || [], later = r.guidesNotCounted || [];
+  if (!rows.length && !later.length) return null;
+  return h("div", { class: "lp-theme lp-guides" },
+    h("div", { class: "row" }, h("b", {}, "📖 ", t("lpGuidesTitle")), h("span", { class: "hint" }, t("lpGuidesSub"))),
+    rows.map((s) => h("div", { class: "lp-link" },
+      h("span", { class: "lp-gems" }, gemName(s.name), lpGuideBadge(s.guides), s.supports.map((x) => [" + ", gemName(x)])),
+      h("span", { class: "muted small" }, s.weapon.type ? trItem(s.weapon.base) + " · " : "", t("lpDps2", fmt(s.bare), fmt(s.dps))),
+      h("button", { class: "ghost small", title: t("lpIntoHint"), onclick: () => lvPickInto(st, { skills: [s], weapon: s.weapon, tree: { damage: [], defence: [] } }) }, "→"))),
+    later.length ? h("div", { class: "small muted" }, t("lpGuidesLater"), " ",
+      later.map((s) => [gemName(s.name), s.level ? ` (${s.level})` : ""]).flatMap((x, i) => i ? [", ", x] : [x])) : null);
 }
 // first the weapons: a list of the types a character of the level can wear (each with its base) and spells, ticked
 async function lvPick(st) {

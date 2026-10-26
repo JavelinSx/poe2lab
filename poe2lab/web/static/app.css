@@ -1719,6 +1719,8 @@ div.eg-q-mod { user-select: none; }
 /* links picked by PoB for a levelling stage */
 .lp-theme { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
 .lp-link { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.lp-guide { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--chip, rgba(127,127,127,.15)); margin-left: 6px; }
+.lp-guide.asc { outline: 1px solid var(--accent); }
 .lp-gems { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 .lp-bar { flex: 1; min-width: 60px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .lp-bar i { display: block; height: 100%; background: var(--gold); }
