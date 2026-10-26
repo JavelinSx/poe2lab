@@ -208,3 +208,21 @@ def test_warcries_count_their_corpses_and_their_uses(monkeypatch):
     assert seen[-1]["multiplierWarcryUsedRecently"] == 5 and seen[-1]["conditionUsedWarcryRecently"]
     alone = dummy.calc(E(), sc | {"dummies": pack[:1]}, cat)
     assert {x["name"]: x for x in alone["skills"]}["On Kill Monster Explosion"]["dps"] == 0  # no corpses by a lone boss
+
+
+def test_charges_a_use_gains_read_from_its_lines():
+    lines = ["25% Surpassing chance to gain a Power Charge when expending Combo with Supported Skills per Combo expended",
+             "Supported Skills have 15% chance to grant an additional random Charge"]
+    assert dummy.charge_gains(lines) == {"Power": round(0.25 * dummy.COMBO_EXPENDED * (1 + 0.15 / 3), 3)}
+    assert dummy.charge_gains(["30% chance to gain an Endurance Charge when Heavily Stunning"]) == {"Endurance": 0.3}
+    assert dummy.charge_gains(["Trigger Living Lightning"]) == {}
+
+
+def test_a_charge_spender_strikes_in_bursts_its_generator_refills():
+    flicker = {"consumes": "Power", "charges": 8, "burst": 17, "speed": 8.5}
+    ice = {"gains": {"Power": 2.5}, "speed": 5.0}
+    c = dummy.charge_cycle(flicker, ice)
+    # 4 Ice Strikes (8 / 2.5, up) take 0.8 s, the 17 strikes 2 s
+    assert c["refill"] == 4 and c["time"] == 2.8
+    assert abs(c["consumer"] - 17 / 2.8) < 1e-9 and abs(c["generator"] - 4 / 2.8) < 1e-9
+    assert dummy.charge_cycle(flicker, ice, gain=8)["refill"] == 1  # the player's own number

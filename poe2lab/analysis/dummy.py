@@ -43,6 +43,21 @@ WARCRY_RECENT = 4.0
 CORPSE_SKILL = "On Kill Monster Explosion"
 _PER_DIFFERENT_WARCRY = re.compile(r"^(\d+)% increased Damage for each different Warcry you've used Recently$", re.I)
 _WARCRY_CORPSES = re.compile(r"Warcries Explode Corpses", re.I)
+# Charges: a skill that spends them on use (Flicker Strike: a strike more for each Power Charge) is used in bursts -
+# all its charges at once, then the skill that gains them (Ice Strike with Ailith's Chimes) until they are full
+# again. Its burst is PoB's (AverageBurstHits), how many the generator gains a use read from its lines: a chance per
+# Combo expended counts COMBO_EXPENDED (the player: two or three Ice Strikes refill six charges)
+CONSUMES = {"SkillConsumesPowerChargesOnUse": "Power", "SkillConsumesFrenzyChargesOnUse": "Frenzy",
+            "SkillConsumesEnduranceChargesOnUse": "Endurance"}
+_GAINS_CHARGE = re.compile(r"(\d+(?:\.\d+)?)% (?:Surpassing )?chance to gain an? (Power|Frenzy|Endurance) Charge"
+                           r"(?=.*?(per Combo expended))?", re.I)
+_RANDOM_CHARGE = re.compile(r"(\d+(?:\.\d+)?)% chance to grant an additional random Charge", re.I)
+COMBO_EXPENDED = 10
+# a skill triggered when its shield is fully imbued (Magma Barrier's Magma Spray): once per imbuing
+_IMBUES = re.compile(r"Fully imbues Shield in (\d+(?:\.\d+)?) seconds", re.I)
+# a wall's segments deal more when the character's own skills shatter them (Shield Wall: slams, warcries, Shield
+# Charge) - the build has one of them, so they do
+_SHATTERED = re.compile(r"^(\d+)% more Damage if destroyed by your Skills$", re.I)
 NOT_DAMAGE = {"Buff", "Persistent", "Aura", "Herald"}  # a damaging movement skill (a warp), a warcry still count
 DUMMY_RADIUS = 0.6  # metres: how wide a dummy is for a projectile to touch it
 # how wide each kind is by default (a pinnacle boss is a big target; the player sets it on the field)
@@ -54,6 +69,9 @@ MIRROR_TOUCH = 0.8  # metres: a projectile this close to a mirror shatters it
 MIRROR_COPIES = 7  # Mirror of Refraction: "Projectiles which shatter Mirrors are copied 7 times"
 FAN_STEP = math.radians(8)  # the angle between the projectiles of one use
 DOT_KEYS = ("TotalDot", "IgniteDPS", "PoisonDPS", "BleedDPS", "BurningGroundDPS", "CausticGroundDPS")
+# how long each lasts after a hit (PoB's): a skill used seldom keeps it up only that share of the time
+DOT_DURATIONS = {"IgniteDPS": "IgniteDuration", "PoisonDPS": "PoisonDuration", "BleedDPS": "BleedDuration",
+                 "TotalDot": "Duration", "BurningGroundDPS": "Duration", "CausticGroundDPS": "Duration"}
 # What PoB does not count, gone through for every skill: its gem's and supports' stats PoB leaves out and the gear
 # lines of its weapon set PoB cannot read (poe2lab.knowledge). A line that holds at some point of a projectile's
 # flight - for each pierce, after a pierce, returning - is read without its condition (PoB parses the rest) and
@@ -232,6 +250,30 @@ def per_different_warcry(engine) -> float:
     return sum(float(m.group(1)) for line in _build_lines(engine) if (m := _PER_DIFFERENT_WARCRY.match(line.strip())))
 
 
+def charge_gains(lines: list[str]) -> dict[str, float]:
+    """Charges a use of the skill gains, by kind, from its lines PoB leaves out ("25% Surpassing chance to gain a
+    Power Charge when expending Combo ... per Combo expended"; "15% chance to grant an additional random Charge")."""
+    out: dict[str, float] = {}
+    for line in lines:
+        for m in _GAINS_CHARGE.finditer(line):
+            out[m.group(2).title()] = out.get(m.group(2).title(), 0.0) + float(m.group(1)) / 100 * (
+                COMBO_EXPENDED if m.group(3) else 1)
+    extra = sum(float(m.group(1)) / 100 for line in lines for m in _RANDOM_CHARGE.finditer(line))
+    return {k: round(v * (1 + extra / 3), 3) for k, v in out.items()}  # a random charge: one kind of three
+
+
+def charge_cycle(consumer: dict, generator: dict, gain: float | None = None) -> dict:
+    """A burst of the consumer (all its charges) and the generator's uses that refill them: uses per second of each
+    (the consumer's in its strikes, the unit PoB's damage of one is in), and the cycle's length."""
+    kind = consumer["consumes"]
+    per = max(float(gain if gain is not None else (generator.get("gains") or {}).get(kind, 0)), 0.01)
+    refill = math.ceil(max(consumer["charges"], 1) / per)
+    burst = max(consumer["burst"], 1.0)
+    t = refill / max(generator["speed"], 0.01) + burst / max(consumer["speed"], 0.01)
+    return {"consumer": burst / t, "generator": refill / t, "refill": refill, "burst": burst, "time": round(t, 2),
+            "gain": round(per, 2)}
+
+
 def use_hit(o: dict) -> float:
     """One use's hit on one target as PoB has it: its damage per second over its uses per second; a skill PoB has
     no rate for (triggered: a shield's wave a warcry sets off) by its hit - its own, its weapon's - or, failing
@@ -287,6 +329,8 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
             applies = [st for st, key in (("ignite", "IgniteChance"), ("bleed", "BleedChance")) if _num(o, key) >= APPLIES_CHANCE]
             ws = g.get("weaponSet") or shown  # the set the skill is used with (both: the one the build shows)
             beyond = beyond_pob(gaps, g, a["name"], supports, items, ws, types, can_parse)
+            consumes = next((k for t, k in CONSUMES.items() if t in types), None)
+            own = [n["text"] for n in beyond["notCounted"] if not n.get("item")]
             out.append({
                 "id": f"{g['index']}:{i}", "group": g["index"], "index": i, "name": a["name"], "kind": kind,
                 "weaponSet": ws, "boundSet": g.get("weaponSet") or 0, "fixedSet": bool(g.get("fixedSet")),
@@ -307,10 +351,19 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
                 "returns": beyond["returns"],
                 "triggered": "Triggered" in types or (kind != "meta" and any(x["name"].startswith("Cast on") for x in g["actives"])),
                 "speedMod": _num(o, "ProjectileSpeedMod") or 1.0,
+                # charges: what it spends a use (its burst of strikes) and what a use of it gains
+                "consumes": consumes, "charges": _num(o, f"Removable{consumes}Charges") if consumes else 0,
+                "burst": _num(o, "AverageBurstHits") or 1.0, "gains": charge_gains(own),
+                "imbue": next((float(m.group(1)) for line in own if (m := _IMBUES.search(line))), None),
+                "shattered": next((float(m.group(1)) for line in own if (m := _SHATTERED.match(line))), None),
             })
             if "IceCrystal" in types and kind == "damage":
                 out[-1]["crystal"] = c = _crystals(engine, g, i, a["name"], supports, o)
                 c["perUse"] = len(crystal_spots(c, 9.0, 0.0))
+    # a skill its group's buff sets off once the shield is imbued (Magma Barrier -> Magma Spray): once per imbuing
+    for s in out:
+        if s["triggered"] and not s["imbue"]:
+            s["imbue"] = next((x["imbue"] for x in out if x["group"] == s["group"] and x["imbue"]), None)
             if kind == "mirror":  # how many copies a shattered mirror makes, how many mirrors at once
                 out[-1]["copies"] = int(round(_num(o, "ProjectileCount"))) or MIRROR_COPIES
                 out[-1]["limit"] = int(_gem_stat(engine, g, a["name"], "base_mirror_of_refraction_limit")) or MIRROR_LIMIT
@@ -470,10 +523,25 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     warcry_cfg = {"conditionUsedWarcryRecently": True, "multiplierWarcryUsedRecently": recent} if recent else {}
     per_different = per_different_warcry(engine) if different else 0.0
 
+    # charges: a consumer's bursts and its generator's refills share the time (charge_cycle)
+    cycles: dict[str, dict] = {}
+    for i, p in places.items():
+        g = p.get("generator")
+        if p.get("mode") == "charges" and by_id[i].get("consumes") and g in by_id:
+            cycles[i] = charge_cycle(by_id[i], by_id[g], p.get("gain"))
+            cycles[i]["generatorId"] = g
+    fed = {c["generatorId"]: c for c in cycles.values()}
+
     def rate_of(s: dict, p: dict) -> float:
         if p.get("mode") == "warcry":  # with each warcry, where there are corpses: a pack, not a lone boss
             return warcry_rate if len(dummies) > 1 else 0.0
+        if s["id"] in cycles:
+            return cycles[s["id"]]["consumer"]
+        if p.get("mode") == "generator":  # refilling a consumer's charges: its share of the cycle
+            return fed[s["id"]]["generator"] if s["id"] in fed else uses_per_second(s, p | {"mode": "spam"})
         return uses_per_second(s, p)
+    # a wall shattered by the character's own skills (a warcry, a slam, Shield Charge) deals its "more"
+    shatters = any(s.get("warcry") or "Slam" in s["types"] or s["name"] == "Shield Charge" for s in catalogue)
 
     # each dummy's state: the ailments the skills put on it, the curses whose zone it is in
     states: dict[str, set] = {d.id: set(scenario.get("always") or []) for d in dummies}
@@ -508,6 +576,8 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         extra += (f"{per_different * different:g}% increased Damage",)
 
     def damage(s: dict, d: Dummy, mods: tuple = ()) -> tuple[float, float]:
+        if s.get("shattered") and shatters:
+            mods = mods + (f"{s['shattered']:g}% more Damage",)
         key = (s["id"], d.kind, tuple(sorted(states[d.id])), tuple(sorted(curses[d.id])), mods)
         if key not in cache:
             cfg = {**(scenario.get("config") or {}), "enemyLevel": level, **KINDS[d.kind], **warcry_cfg,
@@ -520,8 +590,12 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             else:
                 engine.set_main_skill(s["group"], s["index"])
                 o = engine.what_if(config=cfg, disable_gems=_gem_pairs(engine, off), mods=list(extra + mods))
-            cache[key] = (use_hit(o), sum(_num(o, k) for k in DOT_KEYS))
+            cache[key] = (use_hit(o), [(_num(o, k), _num(o, DOT_DURATIONS[k])) for k in DOT_KEYS if _num(o, k)])
         return cache[key]
+
+    def dot_of(s: dict, d: Dummy, ups: float) -> float:
+        """The skill's damage over time on the dummy, each kept up as long as the skill's uses renew it."""
+        return sum(v * (min(1.0, ups * dur) if dur else 1.0) for v, dur in damage(s, d)[1])
 
     rows, per_dummy = [], {d.id: 0.0 for d in dummies}
     # the projectile skills flown tick by tick (mirrors, piercing, returning); the rest by the layout alone
@@ -569,7 +643,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
                 got = run["damage"][s["id"]][d.id]
                 if not got:
                     continue
-                v = got / run["time"] + damage(s, d)[1]
+                v = got / run["time"] + dot_of(s, d, st["casts"] / run["time"])
                 on[d.id] = round(v)
                 total += v
                 per_dummy[d.id] += v
@@ -603,13 +677,14 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             n = hits[d.id]
             if not n or not ups:
                 continue
-            per_use, dot = damage(s, d)
-            v = per_use * n * ups + dot
+            v = damage(s, d)[0] * n * ups + dot_of(s, d, ups)
             on[d.id] = round(v)
             total += v
             per_dummy[d.id] += v
         rows.append({"id": sid, "name": s["name"], "uses": round(ups, 3), "dps": round(total), "dummies": on,
-                     "hit": sum(1 for n in hits.values() if n)})
+                     "hit": sum(1 for n in hits.values() if n),
+                     **({"cycle": {k: v for k, v in cycles[sid].items() if k != "generatorId"}} if sid in cycles else {}),
+                     **({"feeds": next(c for c, v in cycles.items() if v["generatorId"] == sid)} if sid in fed else {})})
     rows.sort(key=lambda r: -r["dps"])
     crystal_spots_shown = {i: crystal_spots(by_id[i]["crystal"], float(p.get("x", 0)), float(p.get("y", 0)))
                            for i, p in places.items() if by_id[i].get("crystal")}
@@ -884,17 +959,32 @@ def default_scenario(catalogue: list[dict]) -> dict:
         # warcry with no cooldown (its cooldown bypassed by Endurance Charges): every few seconds, not spammed
         if s["triggered"] or not s.get("speed"):
             return "rate"
+        if s is spam_pick and generator:
+            return "charges"
+        if s is generator:
+            return "generator"
         if s["sustained"]:
             return "sustain"
         if s["cooldown"]:
             return "cooldown"
         # a warcry with no damage of its own (its cooldown ignored): every few seconds; a damaging one is spammed
         return "interval" if s.get("kind") == "warcry" else "spam"
+    spam_pick = generator = None
     spam = max((s for s in dmg if mode(s) == "spam" and not s["travel"]), key=lambda s: s["dps"], default=None)
+    # the spammed skill spends charges: used in bursts, refilled by the skill that gains the most of them a use
+    if spam and spam.get("consumes"):
+        generator = max((s for s in dmg if s is not spam and not s["triggered"] and s.get("speed")
+                         and (s.get("gains") or {}).get(spam["consumes"])),
+                        key=lambda s: s["gains"][spam["consumes"]] * s["speed"], default=None)
+        spam_pick = spam if generator else None
     sk = {s["id"]: {"on": True, "x": 9, "y": 0, "states": list(s.get("applies") or []), "split": bool(s["sustained"]),
                     "sim": True, "speed": 4,
-                    "range": PROJECTILE_RANGE, "width": PROJECTILE_RADIUS, "critPerPierce": 0, "rate": 1, "interval": 4,
+                    "range": PROJECTILE_RANGE, "width": PROJECTILE_RADIUS, "critPerPierce": 0,
+                    # a skill its shield's imbuing sets off: once per imbuing
+                    "rate": round(1 / s["imbue"], 3) if s.get("imbue") else 1, "interval": 4,
                     "mode": mode(s), "share": 100 if s is spam else 0} for s in dmg}
+    if generator:
+        sk[spam["id"]]["generator"] = generator["id"]
     curses = {s["id"]: {"on": True, "x": 9, "y": 0} for s in catalogue if s["kind"] == "curse"}
     mirrors = [{"x": round(3 * math.cos(i * math.pi / 2), 2), "y": round(3 * math.sin(i * math.pi / 2), 2)}
                for i in range(4)] if any(s["kind"] == "mirror" for s in catalogue) else []

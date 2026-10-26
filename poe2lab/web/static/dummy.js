@@ -249,7 +249,18 @@ function dmPanel(draw) {
     const p = sc.skills[s.id];
     const color = DM_SKILL_COLORS[i % DM_SKILL_COLORS.length];
     const mode = h("select", { onchange: (e) => { p.mode = e.target.value; dmChanged(); } },
-      ["spam", "cooldown", "interval", "rate", "sustain", ...(s.corpses ? ["warcry"] : [])].map((m) => h("option", { value: m, selected: p.mode === m }, t("dmMode_" + m))));
+      ["spam", "cooldown", "interval", "rate", "sustain", ...(s.corpses ? ["warcry"] : []), ...(s.consumes ? ["charges"] : []),
+        ...(Object.keys(s.gains || {}).length ? ["generator"] : [])].map((m) => h("option", { value: m, selected: p.mode === m }, t("dmMode_" + m))));
+    // a skill spending charges: which skill refills them and how many a use of it gains (the build's lines; the player's)
+    const gens = s.consumes ? dmg.filter((x) => x.id !== s.id && !x.triggered && (x.gains || {})[s.consumes]) : [];
+    const charges = p.mode === "charges" ? h("div", { class: "row small", title: t("dmChargesHint") },
+      t("dmChargesFrom"), h("select", { onchange: (e) => { p.generator = e.target.value; dmChanged(); } },
+        h("option", { value: "", selected: !p.generator }, "—"),
+        gens.map((x) => h("option", { value: x.id, selected: p.generator === x.id }, trName(x.name)))),
+      t("dmChargesGain"), h("input", { type: "number", min: 0.1, step: 0.1, style: "width:60px",
+        value: p.gain ?? ((gens.find((x) => x.id === p.generator) || {}).gains || {})[s.consumes] ?? "",
+        onchange: (e) => { p.gain = e.target.value === "" ? undefined : +e.target.value; dmChanged(false); } }),
+      h("span", { class: "muted" }, t("dmChargesOf", s.charges, fmt(s.burst)))) : null;
     const field = p.mode === "spam" ? h("input", { type: "number", min: 0, max: 100, value: p.share, title: t("dmShareHint"), onchange: (e) => { p.share = +e.target.value; dmChanged(false); } })
       : p.mode === "interval" ? h("input", { type: "number", min: 0.1, step: 0.1, value: p.interval, onchange: (e) => { p.interval = +e.target.value; dmChanged(false); } })
         : p.mode === "rate" ? h("input", { type: "number", min: 0, step: 0.1, value: p.rate, onchange: (e) => { p.rate = +e.target.value; dmChanged(false); } }) : null;
@@ -268,6 +279,7 @@ function dmPanel(draw) {
         fmt(s.crystal.explosionRadius, 1), fmt(s.crystal.duration, 1))) : null,
       p.on ? h("div", { class: "row small" }, mode, field, unit,
         h("label", { class: "row small", title: t("dmSplitHint") }, h("input", { type: "checkbox", checked: !!p.split, onchange: (e) => { p.split = e.target.checked; dmChanged(false); } }), t("dmSplit"))) : null,
+      p.on ? charges : null,
       p.on ? states : null,
       p.on && s.projectile && !s.sustained ? dmFlight(s, p) : null,
       dmNotCounted(s));
@@ -312,7 +324,8 @@ function dmResult() {
       h("b", {}, fmt(s.dps)), h("span", { class: "muted small" }, t("dmUses", fmt(s.uses, 2), s.hit),
         s.sim ? h("div", { class: "small" }, t("dmSimStats", fmt(s.sim.shattered, 1), fmt(s.sim.copiesPerCast, 1), fmt(s.sim.hitsPerCast, 1), fmt(s.sim.avgPierced, 1), s.sim.maxPierced, Math.max(0, ...(s.sim.inAir || [0])))) : null,
         s.sim && s.sim.crystalsPierced ? h("div", { class: "small" }, t("dmCrystalsPierced", fmt(s.sim.crystalsPierced, 1))) : null,
-        s.crystals ? h("div", { class: "small" }, t("dmCrystalStats", s.crystals.perUse, fmt(s.crystals.broken, 1), s.crystals.alive)) : null)))),
+        s.crystals ? h("div", { class: "small" }, t("dmCrystalStats", s.crystals.perUse, fmt(s.crystals.broken, 1), s.crystals.alive)) : null,
+        s.cycle ? h("div", { class: "small" }, t("dmCycle", s.cycle.refill, fmt(s.cycle.gain, 1), fmt(s.cycle.burst), fmt(s.cycle.time, 2))) : null)))),
     (DM.mix || []).length ? h("div", { class: "action" }, t("mixNote", DM.mix.map((m) => `${trName(m.name)} ${Math.round(m.share * 100)}%`).join(", "))) : null,
     h("div", { class: "hint" }, t("dmHonest")));
 }
