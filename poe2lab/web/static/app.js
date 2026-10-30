@@ -776,9 +776,15 @@ function renderHeader() {
   const picker = $("#main-skill");
   // the build's damage is the dummy's: its skills and their shares (set on the dummy tab), not one skill picked here
   if ((b.damageMix || []).length) {
-    picker.replaceChildren(h("button", { class: "picker-button select mix-button", title: t("mixHint"), onclick: () => switchTab("dummy") },
-      I("target"), h("span", {}, t("mixByDummy")),
-      b.damageMix.map((m) => h("span", { class: "mix-part" }, icon(m.name), `${trName(m.name)} ${Math.round(m.share * 100)}%`))));
+    // one line: the first skill named, the rest by their icon and share (every name in the hint)
+    const parts = b.damageMix.filter((m) => Math.round(m.share * 100) >= 1);
+    const all = parts.map((m) => `${trName(m.name)} ${Math.round(m.share * 100)}%`).join(" · ");
+    picker.replaceChildren(h("button", { class: "picker-button select mix-button", title: `${t("mixHint")}
+${all}`, onclick: () => switchTab("dummy") },
+      I("target"), h("span", { class: "mix-label" }, t("mixByDummy")),
+      parts.slice(0, 4).map((m, i) => h("span", { class: "mix-part" + (i ? " short" : "") }, icon(m.name),
+        i ? `${Math.round(m.share * 100)}%` : `${trName(m.name)} ${Math.round(m.share * 100)}%`)),
+      parts.length > 4 ? h("span", { class: "mix-part short" }, `+${parts.length - 4}`) : null));
     return;
   }
   // a picker with skill icons (a <select> cannot show images)
