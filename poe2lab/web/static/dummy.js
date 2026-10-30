@@ -351,6 +351,9 @@ function dmResult() {
         (s.gearStates || []).length ? h("div", { class: "small" }, t("dmGearStates", s.gearStates.map((k) => t("dmSt_" + k)).join(", "))) : null,
         s.critShare !== undefined ? h("div", { class: "small" }, t("dmCritShare", Math.round(s.critShare * 100), t("dmCharge_" + s.critCharge))) : null,
         s.cycle ? h("div", { class: "small" }, t("dmCycle", s.cycle.refill, fmt(s.cycle.gain, 1), fmt(s.cycle.burst), fmt(s.cycle.time, 2))) : null)))),
+    // counts the uniques' lines give PoB, worked out from the layout's rates
+    Object.keys(r.stacks || {}).length ? h("div", { class: "small" }, h("b", {}, t("dmStacks")), " ",
+      Object.entries(r.stacks).map(([k, v]) => `${t("dmStack_" + k)} ${v}`).join(", ")) : null,
     // what the constructor's canvas put on the layout (its arrows and conditions)
     (r.graph || []).length ? h("div", { class: "small" }, h("b", {}, "🔗 ", t("dmGraph")), h("ul", { class: "dm-graph" }, r.graph.map((g) =>
       h("li", {}, t("dmGraphRow", g.kind === "node" ? t("cgNodeTitle", "").replace(/:\s*$/, "") : t("cgKind_" + g.kind), g.from ? trName(g.from) : "", trName(g.to)),

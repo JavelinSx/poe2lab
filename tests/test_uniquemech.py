@@ -56,3 +56,14 @@ def test_every_unread_unique_line_has_a_kind():
     doc = json.loads(uniquemech.CATALOGUE.read_text(encoding="utf-8"))
     unknown = [(u["name"], x["line"]) for u in doc["uniques"] for x in u["unread"] if x["kind"] == "unknown"]
     assert unknown == []
+
+
+def test_lines_the_dummy_works_out():
+    c = uniquemech.classify
+    assert c("Every second Slam Skill you use while Shapeshifted is Ancestrally Boosted") == {
+        "kind": "rewrite", "mod": "Every second Slam Skill you use yourself is Ancestrally Boosted", "need": "form"}
+    assert c("Gain Tailwind on Critical Hit, no more than once per second") == {
+        "kind": "stacks", "var": "multiplierTailwind", "max": 10, "how": "crit"}
+    assert c("Spells have a 25% chance to inflict Withered for 4 seconds on Hit")["duration"] == 4.0
+    assert c("Ignites you inflict spread to other Enemies that stay within 1.5 metres for 1 second") == {
+        "kind": "spread", "ailment": "ignite", "radius": 1.5}

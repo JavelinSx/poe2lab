@@ -4,13 +4,16 @@
   "lines": 2325,
   "unread": 293,
   "byKind": {
-   "manual": 139,
+   "manual": 130,
    "defence": 120,
    "state": 17,
    "trigger": 6,
+   "stacks": 4,
    "charges": 3,
+   "spread": 3,
    "repeat": 3,
    "flight": 3,
+   "rewrite": 2,
    "crit": 1,
    "presence": 1
   }
@@ -303,7 +306,10 @@
    "unread": [
     {
      "line": "Withered you inflict has infinite Duration",
-     "kind": "manual"
+     "kind": "stacks",
+     "var": "multiplierWitheredStackCount",
+     "max": 10,
+     "how": "forever"
     }
    ]
   },
@@ -347,7 +353,10 @@
     },
     {
      "line": "Gain 1 Fragile Regrowth each second",
-     "kind": "manual"
+     "kind": "stacks",
+     "var": "multiplierFragileRegrowth",
+     "max": 10,
+     "how": "unhit"
     }
    ]
   },
@@ -1301,7 +1310,9 @@
    "unread": [
     {
      "line": "Ignites you inflict spread to other Enemies that stay within 1.5 metres for 1 second",
-     "kind": "manual"
+     "kind": "spread",
+     "ailment": "ignite",
+     "radius": 1.5
     }
    ]
   },
@@ -1637,7 +1648,10 @@
    "unread": [
     {
      "line": "Gain Tailwind on Critical Hit, no more than once per second",
-     "kind": "manual"
+     "kind": "stacks",
+     "var": "multiplierTailwind",
+     "max": 10,
+     "how": "crit"
     },
     {
      "line": "Lose all Tailwind when Hit",
@@ -1887,7 +1901,9 @@
    "unread": [
     {
      "line": "Convert 100% of Fire Damage with Mace Skills to Cold Damage",
-     "kind": "manual"
+     "kind": "rewrite",
+     "mod": "100% of Fire Damage Converted to Cold Damage",
+     "need": "attack"
     }
    ]
   },
@@ -2078,7 +2094,9 @@
    "unread": [
     {
      "line": "Ignites you inflict spread to other Enemies that stay within 1.5 metres for 1 second",
-     "kind": "manual"
+     "kind": "spread",
+     "ailment": "ignite",
+     "radius": 1.5
     }
    ]
   },
@@ -2769,7 +2787,9 @@
    "unread": [
     {
      "line": "Ignites you inflict spread to other Enemies that stay within 1.5 metres for 1 second",
-     "kind": "manual"
+     "kind": "spread",
+     "ailment": "ignite",
+     "radius": 1.5
     }
    ]
   },
@@ -2805,7 +2825,9 @@
    "unread": [
     {
      "line": "Every second Slam Skill you use while Shapeshifted is Ancestrally Boosted",
-     "kind": "manual"
+     "kind": "rewrite",
+     "mod": "Every second Slam Skill you use yourself is Ancestrally Boosted",
+     "need": "form"
     },
     {
      "line": "Every second Strike Skill you use while Shapeshifted is Ancestrally Boosted",
@@ -2865,7 +2887,12 @@
    "unread": [
     {
      "line": "Spells have a 25% chance to inflict Withered for 4 seconds on Hit",
-     "kind": "manual"
+     "kind": "stacks",
+     "var": "multiplierWitheredStackCount",
+     "max": 10,
+     "how": "spellHit",
+     "chance": 25.0,
+     "duration": 4.0
     }
    ]
   }

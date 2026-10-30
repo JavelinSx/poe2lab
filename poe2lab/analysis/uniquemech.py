@@ -11,6 +11,11 @@ Each line PoB leaves unread (its ml.extra) is matched against RULES; a rule says
   charge);
 - "repeat": it hits more (another aftershock of a slam, splash of a strike): the dummy's hits;
 - "crit", "flight": the dummy's own rules count it (a crit by a charge; a line of a projectile's flight);
+- "rewrite": PoB reads it without its condition (in an animal form, with mace skills): the dummy gives the line to
+  the skills it holds for;
+- "stacks": a count PoB has in its Configuration (Fragile Regrowth, Tailwind, Withered) the dummy works out from its
+  rates (a crit a second, the spells' hits, the dummy not hitting back);
+- "spread": an ailment spreads to the enemies around the one it is on (Loreweave's ignites);
 - "presence": it holds against the enemies in the character's Presence: the dummy gives it to the dummies within it;
 - "manual": it does something the dummy cannot know by itself (stacks over time, shrines, the rare monsters killed,
   parries, moving): listed, the player ticks it on the skills canvas;
@@ -71,6 +76,20 @@ RULES = [
     ("flight", r"for each time they have Pierced$|if they Pierced at least", {}),
     ("presence", r"^" + NUM + r"% increased Damage with Hits against targets in your Presence$",
      lambda m: {"mod": f"{_n(m):g}% increased Damage with Hits"}),
+    # ---- a line PoB reads once its condition is the dummy's to say: the line without it, and when it holds ----
+    ("rewrite", r"^Every second Slam Skill you use while Shapeshifted is Ancestrally Boosted$",
+     {"mod": "Every second Slam Skill you use yourself is Ancestrally Boosted", "need": "form"}),
+    ("rewrite", r"^Convert 100% of Fire Damage with Mace Skills to Cold Damage$",
+     {"mod": "100% of Fire Damage Converted to Cold Damage", "need": "attack"}),
+    # ---- stacks the dummy works out from its rates (PoB's Configuration counts) ----
+    ("stacks", r"^Gain 1 Fragile Regrowth each second$", {"var": "multiplierFragileRegrowth", "max": 10, "how": "unhit"}),
+    ("stacks", r"^Gain Tailwind on Critical Hit, no more than once per second$", {"var": "multiplierTailwind", "max": 10, "how": "crit"}),
+    ("stacks", r"^Spells have a " + NUM + r"% chance to inflict Withered for (\d+) seconds on Hit$",
+     lambda m: {"var": "multiplierWitheredStackCount", "max": 10, "how": "spellHit", "chance": _n(m), "duration": float(m.group(3))}),
+    ("stacks", r"^Withered you inflict has infinite Duration$", {"var": "multiplierWitheredStackCount", "max": 10, "how": "forever"}),
+    # ---- an ailment that spreads to the enemies around ----
+    ("spread", r"^Ignites you inflict spread to other Enemies that stay within ([\d.]+) metres for \d+ seconds?$",
+     lambda m: {"ailment": "ignite", "radius": float(m.group(1))}),
     # ---- more hits ----
     ("repeat", r"^Slam Skills you use yourself cause an additional Aftershock$", {"types": "Slam", "extra": 1}),
     ("repeat", r"^Strikes deal Splash Damage$", {"types": "Strike", "splash": True}),
@@ -102,7 +121,7 @@ DEFENCE = [r"\bLife\b", r"\bMana\b", r"Energy Shield", r"Guard", r"Resistances?"
            r"reflected", r"Rage when", r"Minions cannot Die", r"Life Recharges", r"chance to be (?:inflicted|Poisoned)",
            r"afflicted by Ailments", r"You cannot be", r"Shocks you", r"Bleeding doesn't", r"Alternating every"]
 _RULES = [(k, re.compile(p, re.I), e) for k, p, e in RULES]
-DUMMY_KINDS = ("state", "trigger", "charges", "repeat", "presence", "crit", "flight")  # what the dummy counts
+DUMMY_KINDS = ("state", "trigger", "charges", "repeat", "presence", "crit", "flight", "rewrite", "stacks", "spread")  # what the dummy counts
 _MANUAL = re.compile("|".join(MANUAL), re.I)
 _DEFENCE = re.compile("|".join(DEFENCE), re.I)
 

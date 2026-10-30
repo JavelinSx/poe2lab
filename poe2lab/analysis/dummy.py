@@ -391,7 +391,8 @@ return _poe2lab_json(env and env.player.modDB:Sum("BASE", nil, "SurroundedMinimu
                                     and (m := _CRIT_BY_CHARGE.match(n["text"]))), None),
                 "crit": _num(o, "CritChance"), "str": _num(o, "Str"), "presence": _num(o, "PresenceRadiusMetres"),
                 "surround": _num(o, "SurroundedRadius") / 10, "surroundMin": surround_min,
-                "gearRules": [r for r in gear_rules if r["kind"] in ("state", "trigger", "charges", "repeat", "presence")],
+                "gearRules": [r for r in gear_rules if r["kind"] in uniquemech.DUMMY_KINDS and r["kind"] not in ("crit", "flight")],
+                "form": bool(types & {"Bear", "Wolf", "Wyvern"}),  # used in an animal form (a druid's)
             })
             _gear_effects(out[-1], types)
             if "IceCrystal" in types and kind == "damage":
@@ -689,6 +690,29 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         for i, n in hits_per_use(s, p, dummies, mirrors).items():
             if n:
                 states[i] |= {x for x in put if x in STATES}
+    # ignites that spread: the dummies near a burning one burn too
+    rules = {r["line"]: r for sk in catalogue for r in sk.get("gearRules") or []}.values()
+    spreads = [r for r in rules if r["kind"] == "spread" and r["ailment"] == "ignite"]
+    if spreads:
+        reach = max(r["radius"] for r in spreads)
+        burning = [d for d in dummies if "ignite" in states[d.id]]
+        for d in dummies:
+            if any(_dist(d.x, d.y, o.x, o.y) <= reach + d.r for o in burning):
+                states[d.id].add("ignite")
+    # counts PoB keeps in its Configuration, worked out from the rates (Tailwind, Withered, Fragile Regrowth)
+    stack_cfg: dict[str, float] = {}
+    hit_rows = [(by_id[i], p) for i, p in places.items() if by_id[i]["kind"] == "damage" and not by_id[i].get("triggered")]
+    crits = sum(rate_of(s, p) * s.get("crit", 0) / 100 for s, p in hit_rows) if any(
+        r["kind"] == "stacks" for r in rules) else 0.0
+    spells = sum(rate_of(s, p) for s, p in hit_rows if "Spell" in s["types"])
+    for r in rules:
+        if r["kind"] != "stacks":
+            continue
+        how = r["how"]
+        n = (r["max"] if how in ("unhit", "forever") else
+             r["max"] if how == "crit" and crits >= 1 else r["max"] * crits if how == "crit" else
+             spells * r.get("chance", 100) / 100 * r.get("duration", 4) if how == "spellHit" else 0)
+        stack_cfg[r["var"]] = max(stack_cfg.get(r["var"], 0), min(r["max"], round(n)))
     curses: dict[str, set] = {d.id: set() for d in dummies}
     states[CRYSTAL.id], curses[CRYSTAL.id] = set(), set()
     curse_gems = []
@@ -723,6 +747,11 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     def damage(s: dict, d: Dummy, mods: tuple = ()) -> tuple[float, float]:
         # a unique's line for the enemies in the Presence: the dummies within it
         near = [r["mod"] for r in s.get("gearRules") or [] if r["kind"] == "presence"]
+        # a unique's line PoB reads without its condition, given to the skills it holds for
+        own = tuple(dict.fromkeys(r["mod"] for r in s.get("gearRules") or [] if r["kind"] == "rewrite"
+                                  and (r["need"] != "form" or s.get("form")) and (r["need"] != "attack" or "Attack" in s["types"])))
+        if own:
+            mods = mods + own
         if near and _dist(d.x, d.y, cx, cy) <= (s.get("presence") or 0) + d.r:
             mods = mods + tuple(near)
         if s.get("shattered") and shatters:
@@ -731,7 +760,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         key = (s["id"], d.kind, tuple(sorted(states[d.id])), tuple(sorted(curses[d.id])), mods, dist)
         if key not in cache:
             cfg = {**(scenario.get("config") or {}), **(places.get(":".join(s["id"].split(":")[:2]), {}).get("config") or {}),
-                   "enemyLevel": level, **KINDS[d.kind], **warcry_cfg, **{STATES[x]: True for x in states[d.id]},
+                   "enemyLevel": level, **KINDS[d.kind], **warcry_cfg, **stack_cfg, **{STATES[x]: True for x in states[d.id]},
                    "enemyDistance": dist * 10, **({"conditionAtCloseRange": True} if dist <= CLOSE_RANGE else {}),
                    **({"conditionSurrounded": True} if surrounded else {})}
             off = [(c["group"], c["index"]) for c in curse_gems if c["id"] not in curses[d.id]]
@@ -742,7 +771,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             else:
                 engine.set_main_skill(s["group"], s["index"])
                 o = engine.what_if(config=cfg, disable_gems=_gem_pairs(engine, off), mods=list(extra + mods))
-            cache[key] = (use_hit(o), [(_num(o, k), _num(o, DOT_DURATIONS[k])) for k in DOT_KEYS if _num(o, k)])
+            cache[key] = (use_hit(o), [(k, _num(o, k), _num(o, DOT_DURATIONS[k])) for k in DOT_KEYS if _num(o, k)])
         return cache[key]
 
     def dot_of(s: dict, d: Dummy, ups: float) -> float:
@@ -750,7 +779,11 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         return dot_of_mods(s, d, ups, ())
 
     def dot_of_mods(s: dict, d: Dummy, ups: float, mods: tuple) -> float:
-        return sum(v * (min(1.0, ups * dur) if dur else 1.0) for v, dur in damage(s, d, mods)[1])
+        return sum(v * (min(1.0, ups * dur) if dur else 1.0) for _, v, dur in damage(s, d, mods)[1])
+
+    def ignite_of(s: dict, d: Dummy, ups: float) -> float:
+        """The skill's ignite alone on a dummy (spread to it from one the skill hit)."""
+        return sum(v * (min(1.0, ups * dur) if dur else 1.0) for k, v, dur in damage(s, d)[1] if k == "IgniteDPS")
 
     rows, per_dummy = [], {d.id: 0.0 for d in dummies}
     # the projectile skills flown tick by tick (mirrors, piercing, returning); the rest by the layout alone
@@ -828,9 +861,20 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             inside = sum(1 for n in hits.values() if n)
             hits = {i: n / inside for i, n in hits.items()} if inside else hits
         total, on = 0.0, {}
+        # an ignite that spreads (Loreweave): the dummies around the ones hit burn too
+        reach = max((r["radius"] for r in spreads), default=0)
+        struck = [x for x in dummies if hits[x.id]]
         for d in dummies:
             n = hits[d.id]
-            if not n or not ups:
+            if not ups:
+                continue
+            if not n:
+                if reach and any(_dist(d.x, d.y, o.x, o.y) <= reach + d.r for o in struck):
+                    v = ignite_of(s, d, ups)
+                    if v:
+                        on[d.id] = round(v)
+                        total += v
+                        per_dummy[d.id] += v
                 continue
             v = damage(s, d)[0] * n * ups + dot_of(s, d, ups)
             if crit_share.get(sid):  # the attacks a charge makes crit
@@ -852,7 +896,8 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         if row["id"] in gear_states:
             row["gearStates"] = sorted(gear_states[row["id"]])
     return {"total": round(sum(per_dummy.values())), "skills": rows,
-            "char": {"x": round(cx, 2), "y": round(cy, 2), "auto": auto}, "surrounded": surrounded, "around": around, "crystalSpots": crystal_spots_shown,
+            "char": {"x": round(cx, 2), "y": round(cy, 2), "auto": auto}, "surrounded": surrounded, "around": around,
+            "stacks": stack_cfg, "crystalSpots": crystal_spots_shown,
             "dummies": [{"id": d.id, "kind": d.kind, "dps": round(per_dummy[d.id]), "states": sorted(states[d.id]),
                          "curses": sorted(curses[d.id])} for d in dummies],
             "best": round(max(per_dummy.values(), default=0)),
