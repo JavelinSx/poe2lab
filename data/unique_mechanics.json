@@ -1,0 +1,2873 @@
+{
+ "summary": {
+  "uniques": 443,
+  "lines": 2325,
+  "unread": 293,
+  "byKind": {
+   "manual": 139,
+   "defence": 120,
+   "state": 17,
+   "trigger": 6,
+   "charges": 3,
+   "repeat": 3,
+   "flight": 3,
+   "crit": 1,
+   "presence": 1
+  }
+ },
+ "uniques": [
+  {
+   "name": "Choir of the Storm",
+   "base": "Jade Amulet",
+   "kind": "amulet",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Trigger Lightning Bolt Skill on Critical Hit",
+     "kind": "trigger",
+     "skill": "Lightning Bolt",
+     "event": "crit"
+    }
+   ]
+  },
+  {
+   "name": "Defiance of Destiny",
+   "base": "Jade Amulet",
+   "kind": "amulet",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Recover (20-30)% of Missing Life before being Hit by an Enemy",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Eventide Petals",
+   "base": "Veridical Chain",
+   "kind": "amulet",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Ice Crystals have (-3-3)% reduced maximum Life per 5% Cold Resistance you have",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Igniferis",
+   "base": "Crimson Amulet",
+   "kind": "amulet",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Every 4 seconds, Recover 1 Life for every 0.2 Life Recovery per second from Regeneration",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Immaculate Adherence",
+   "base": "Solar Amulet",
+   "kind": "amulet",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Convert 100% of maximum Energy Shield to maximum Divinity",
+     "kind": "defence"
+    },
+    {
+     "line": "(0-100)% increased maximum Divinity",
+     "kind": "defence"
+    },
+    {
+     "line": "20% reduced maximum Divinity per Corrupted Item Equipped",
+     "kind": "defence"
+    },
+    {
+     "line": "Skills Cost Divinity instead of Mana or Life",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Serpent's Egg",
+   "base": "Gold Amulet",
+   "kind": "amulet",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Gain an additional Charge when you gain a Charge",
+     "kind": "charges",
+     "double": true
+    }
+   ]
+  },
+  {
+   "name": "Surefooted Sigil",
+   "base": "Jade Amulet",
+   "kind": "amulet",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "+1 metre to Dodge Roll distance",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Pandemonius",
+   "base": "Lapis Amulet",
+   "kind": "amulet",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Blind Chilled enemies on Hit",
+     "kind": "state",
+     "states": [
+      "blind"
+     ],
+     "when": "chill"
+    }
+   ]
+  },
+  {
+   "name": "Cat O' Nine Tails",
+   "base": "Utility Belt",
+   "kind": "belt",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Life Recovery other than Flasks cannot Recover Life to above Low Life",
+     "kind": "defence"
+    },
+    {
+     "line": "Gain Physical Thorns damage equal to 8% - 12% of maximum Life",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Headhunter",
+   "base": "Heavy Belt",
+   "kind": "belt",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "When you kill a Rare monster, you gain its Modifiers for 60 seconds",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Soul Tether",
+   "base": "Long Belt",
+   "kind": "belt",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Excess Life Recovery from Leech is applied to Energy Shield",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Gnashing Sash",
+   "base": "Wide Belt",
+   "kind": "belt",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Life Recovery from Flasks can Overflow Maximum Life",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Umbilicus Immortalis",
+   "base": "Linen Belt",
+   "kind": "belt",
+   "lines": 8,
+   "unread": [
+    {
+     "line": "Your Life Flask also applies to your Minions",
+     "kind": "defence"
+    },
+    {
+     "line": "Minions cannot Die while affected by a Life Flask",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Waistgate",
+   "base": "Heavy Belt",
+   "kind": "belt",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Life and Mana Flasks can be equipped in either slot",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Zerphi's Genesis",
+   "base": "Heavy Belt",
+   "kind": "belt",
+   "lines": 8,
+   "unread": [
+    {
+     "line": "(25-50)% increased Corrupted Charms effect duration",
+     "kind": "defence"
+    },
+    {
+     "line": "50% of Charges consumed by used Charms are granted to your Life Flasks",
+     "kind": "defence"
+    },
+    {
+     "line": "50% of Charges consumed by used Life Flasks are granted to your Charms",
+     "kind": "defence"
+    },
+    {
+     "line": "Skills from Corrupted Gems have (15-25)% increased Cost Efficiency during any Flask Effect",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Belly of the Beast",
+   "base": "Explorer Armour",
+   "kind": "body",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Life Recovery from Flasks is instant",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Bitterbloom",
+   "base": "Feathered Robe",
+   "kind": "body",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Energy Shield Recharge starts when you use a Mana Flask",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Bramblejack",
+   "base": "Rusted Cuirass",
+   "kind": "body",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "250% of Melee Physical Damage taken reflected to Attacker",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Bristleboar",
+   "base": "Leather Vest",
+   "kind": "body",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Gain 10 Rage when Critically Hit by an Enemy",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Coat of Red",
+   "base": "Chain Mail",
+   "kind": "body",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "25% chance to be inflicted with Bleeding when Hit",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Cospri's Will",
+   "base": "Assassin Garb",
+   "kind": "body",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Withered you inflict has infinite Duration",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Couture of Crimson",
+   "base": "Gilded Vestments",
+   "kind": "body",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Life Leech can Overflow Maximum Life",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Decree of Loyalty",
+   "base": "Ancient Mail",
+   "kind": "body",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Damage over Time cannot bypass your Energy Shield",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Dustbloom",
+   "base": "Studded Vest",
+   "kind": "body",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Maximum 10 Fragile Regrowth",
+     "kind": "manual"
+    },
+    {
+     "line": "Lose all Fragile Regrowth when Hit",
+     "kind": "manual"
+    },
+    {
+     "line": "Gain 1 Fragile Regrowth each second",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Edyrn's Tusks",
+   "base": "Iron Cuirass",
+   "kind": "body",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "50% reduced Slowing Potency of Debuffs on You",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Forgotten Warden",
+   "base": "Primal Markings",
+   "kind": "body",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "+(70-100) to Deflection Rating per 50 missing Energy Shield",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Geofri's Sanctuary",
+   "base": "Revered Vestments",
+   "kind": "body",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Your maximum Energy Shield is equal to (200-300)% of your Strength",
+     "kind": "defence"
+    },
+    {
+     "line": "Maximum Energy Shield cannot be Converted",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Gloomform",
+   "base": "Waxed Jacket",
+   "kind": "body",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "You have a Smoke Cloud around you while stationary",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Kingsguard",
+   "base": "Full Plate",
+   "kind": "body",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Recover 5% of maximum Life for each Endurance Charge consumed",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Prayers for Rain",
+   "base": "Keth Raiment",
+   "kind": "body",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Energy Shield Recharge is not interrupted by Damage if Recharge began Recently",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Queen of the Forest",
+   "base": "Smuggler Coat",
+   "kind": "body",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Increases Movement Speed by 25%, plus 1% per 600 Evasion Rating, up to a maximum of 75%",
+     "kind": "defence"
+    },
+    {
+     "line": "Other Modifiers to Movement Speed except for Sprinting do not apply",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Redflare Conduit",
+   "base": "Anchorite Garb",
+   "kind": "body",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "20% chance to gain a Power Charge on Hit",
+     "kind": "charges",
+     "charge": "Power",
+     "chance": 20.0,
+     "when": "hit"
+    },
+    {
+     "line": "Lose all Power Charges on reaching maximum Power Charges",
+     "kind": "manual"
+    },
+    {
+     "line": "Shocks you when you reach maximum Power Charges",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Reverie",
+   "base": "Shaman Mantle",
+   "kind": "body",
+   "lines": 9,
+   "unread": [
+    {
+     "line": "Cannot use Life Flasks",
+     "kind": "defence"
+    },
+    {
+     "line": "Non-Unique Life Flasks apply their Effects constantly",
+     "kind": "defence"
+    },
+    {
+     "line": "Recovery from Life Flasks cannot be Instant",
+     "kind": "defence"
+    },
+    {
+     "line": "Recovery from your Life Flasks cannot be applied to anything other than you",
+     "kind": "defence"
+    },
+    {
+     "line": "(40-60)% less Life Flask Recovery",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Sierran Inheritance",
+   "base": "Marabout Garb",
+   "kind": "body",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "All Damage taken from Hits Contributes to Magnitude of Chill inflicted on you",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Soul Mantle",
+   "base": "Sacrificial Mantle",
+   "kind": "body",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Inflicts a random Curse on you when your Totems die, ignoring Curse limit",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Tetzlapokal's Desire",
+   "base": "Votive Raiment",
+   "kind": "body",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Life Recharges",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Auspex",
+   "base": "Exquisite Vest",
+   "kind": "body",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Enemies in your Presence gain 1 Gruelling Madness each second",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Barrow Dweller",
+   "base": "Rogue Armour",
+   "kind": "body",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Damage of Enemies Hitting you is Unlucky while you are on Low Life",
+     "kind": "manual"
+    },
+    {
+     "line": "50% chance to Avoid Death from Hits",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Black Doubt",
+   "base": "Hexer's Robe",
+   "kind": "body",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Damage over Time bypasses your Energy Shield",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Fallen Formation",
+   "base": "Lamellar Mail",
+   "kind": "body",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Banners always have maximum Valour",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Road Warrior",
+   "base": "Raider Plate",
+   "kind": "body",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Moving while Bleeding doesn't cause you to take extra damage",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Sunken Vessel",
+   "base": "Knight Armour",
+   "kind": "body",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Physical Damage of Enemies Hitting you is Unlucky",
+     "kind": "manual"
+    },
+    {
+     "line": "Convert All Armour to Evasion Rating",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Unleashed",
+   "base": "Revered Vestments",
+   "kind": "body",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "(15-25)% of Damage taken from Hits bypasses Energy Shield if Energy Shield is below half",
+     "kind": "defence"
+    },
+    {
+     "line": "Gain 1 Runic Binding on Hit with Spells, no more than once every 0.5 seconds",
+     "kind": "manual"
+    },
+    {
+     "line": "Lose all Runic Bindings when you Shapeshift to gain that much Unbound Potential",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Voll's Protector",
+   "base": "Plated Vestments",
+   "kind": "body",
+   "lines": 3,
+   "unread": [
+    {
+     "line": "25% chance to gain a Power Charge on Critical Hit",
+     "kind": "charges",
+     "charge": "Power",
+     "chance": 25.0,
+     "when": "crit"
+    }
+   ]
+  },
+  {
+   "name": "Wandering Reliquary",
+   "base": "Steel Plate",
+   "kind": "body",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "50% of Physical Damage prevented Recouped as Life",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Widow's Reign",
+   "base": "Knight Armour",
+   "kind": "body",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "until you take no Damage to Life for 3 seconds",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Yriel's Fostering",
+   "base": "Strider Vest",
+   "kind": "body",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "You can have two Companions of different types",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Ab Aeterno",
+   "base": "Grand Cuisses",
+   "kind": "boots",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Dodge Roll avoids all Hits",
+     "kind": "defence"
+    },
+    {
+     "line": "Gain Overencumbrance for 4 seconds when you Dodge Roll",
+     "kind": "defence"
+    },
+    {
+     "line": "Your speed is Unaffected by Slows while Sprinting",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Atziri's Step",
+   "base": "Cinched Boots",
+   "kind": "boots",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Cannot be Light Stunned by Deflected Hits",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Beetlebite",
+   "base": "Velour Shoes",
+   "kind": "boots",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Aggravate Bleeding on Enemies when they Enter your Presence",
+     "kind": "state",
+     "states": [
+      "aggravate"
+     ],
+     "when": "always"
+    }
+   ]
+  },
+  {
+   "name": "Birth of Fury",
+   "base": "Stone Greaves",
+   "kind": "boots",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Drop Ignited Ground while moving, which lasts 8 seconds and Ignites as though dealing Fire Damage equal to 10% of your maximum Life",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Corpsewade",
+   "base": "Iron Greaves",
+   "kind": "boots",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Trigger Decompose every 1.2 metres travelled",
+     "kind": "trigger",
+     "skill": "Decompose",
+     "event": "move"
+    }
+   ]
+  },
+  {
+   "name": "Decree of Flight",
+   "base": "Ancient Leggings",
+   "kind": "boots",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "(20-30)% faster Dodge Roll",
+     "kind": "defence"
+    },
+    {
+     "line": "Gain Guard equal to (10-20)% of missing Energy Shield for 4 seconds when you Dodge Roll",
+     "kind": "defence"
+    },
+    {
+     "line": "Maximum amount of Guard is based on maximum Energy Shield instead",
+     "kind": "defence"
+    },
+    {
+     "line": "Divine Flight",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Ghostmarch",
+   "base": "Threaded Shoes",
+   "kind": "boots",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Dodge Roll passes through Enemies",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Infinite Pursuit",
+   "base": "Bronze Greaves",
+   "kind": "boots",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "(80-100)% increased Chance to be afflicted by Ailments when Hit",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Trampletoe",
+   "base": "Trimmed Greaves",
+   "kind": "boots",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Deal 30% of Overkill damage to enemies within 2 metres of the enemy killed",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Wake of Destruction",
+   "base": "Secured Leggings",
+   "kind": "boots",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Drop Shocked Ground while moving, lasting 8 seconds",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Fairgraves' Curse",
+   "base": "Artillery Bow",
+   "kind": "bow",
+   "lines": 8,
+   "unread": [
+    {
+     "line": "50% reduced Projectile Range",
+     "kind": "manual"
+    },
+    {
+     "line": "Attack Hits inflict Spectral Fire for 8 seconds",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Ironbound",
+   "base": "Warden Bow",
+   "kind": "bow",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Arrows Return if they have Pierced a target which had Fully Broken Armour",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Lioneye's Glare",
+   "base": "Heavy Bow",
+   "kind": "bow",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "+2 metres to Dodge Roll distance if you haven't Dodge Rolled Recently",
+     "kind": "manual"
+    },
+    {
+     "line": "-1 metre to Dodge Roll distance if you've Dodge Rolled Recently",
+     "kind": "manual"
+    },
+    {
+     "line": "Repeatable Attacks with this Bow Repeat +2 times if no enemies are in your Presence",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Double Vision",
+   "base": "Dyad Crossbow",
+   "kind": "crossbow",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "When you reload, triggers Gemini Surge to alternately",
+     "kind": "manual"
+    },
+    {
+     "line": "gain (2-6) Cold Surges or (2-6) Fire Surges",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Redemption",
+   "base": "Trarthan Cannon",
+   "kind": "crossbow",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Gain 1 Explosive Rhythm every (2-3) times you use a Grenade Skill",
+     "kind": "manual"
+    },
+    {
+     "line": "Remove all Explosive Rhythm on reaching 10 to gain Explosive Fervour for 10 Seconds",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Last Lament",
+   "base": "Desolate Crossbow",
+   "kind": "crossbow",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "(10-20)% chance to load a bolt into all Crossbow skills on Kill",
+     "kind": "manual"
+    },
+    {
+     "line": "Sacrifice 300 Life to not consume the last bolt when firing",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Arakaali's Gift",
+   "base": "Antidote Charm",
+   "kind": "flask",
+   "lines": 3,
+   "unread": [
+    {
+     "line": "Used when you become Poisoned",
+     "kind": "defence"
+    },
+    {
+     "line": "Recover Life equal to (15-20)% of Mana Flask's Recovery Amount when used",
+     "kind": "defence"
+    },
+    {
+     "line": "Recover Mana equal to (15-20)% of Life Flask's Recovery Amount when used",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Beira's Anguish",
+   "base": "Dousing Charm",
+   "kind": "flask",
+   "lines": 3,
+   "unread": [
+    {
+     "line": "Used when you become Ignited",
+     "kind": "defence"
+    },
+    {
+     "line": "(20-25)% Chance to gain a Charge when you kill an enemy",
+     "kind": "manual"
+    },
+    {
+     "line": "Creates Ignited Ground for 4 seconds when used, Igniting enemies as though dealing Fire damage equal to 500% of your maximum Life",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Blood of the Warrior",
+   "base": "Gargantuan Life Flask",
+   "kind": "flask",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Effect is not removed when Unreserved Life is Filled",
+     "kind": "defence"
+    },
+    {
+     "line": "(15-30)% of Damage taken during effect Recouped as Life",
+     "kind": "manual"
+    },
+    {
+     "line": "Gain (3-5) Rage when Hit by an Enemy during effect",
+     "kind": "manual"
+    },
+    {
+     "line": "No Inherent loss of Rage during effect",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Breath of the Mountains",
+   "base": "Sapphire Charm",
+   "kind": "flask",
+   "lines": 3,
+   "unread": [
+    {
+     "line": "Used when you take Cold damage from a Hit",
+     "kind": "defence"
+    },
+    {
+     "line": "Grants a Power Charge on use",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "For Utopia",
+   "base": "Stone Charm",
+   "kind": "flask",
+   "lines": 2,
+   "unread": [
+    {
+     "line": "Used when you become Stunned",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Forsaken Bangle",
+   "base": "Amethyst Charm",
+   "kind": "flask",
+   "lines": 3,
+   "unread": [
+    {
+     "line": "Used when you take Chaos damage from a Hit",
+     "kind": "defence"
+    },
+    {
+     "line": "50% of Chaos damage you prevent when Hit Recouped as Life and Mana during effect",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Lavianga's Spirits",
+   "base": "Gargantuan Mana Flask",
+   "kind": "flask",
+   "lines": 2,
+   "unread": [
+    {
+     "line": "This Flask cannot be Used but applies its Effect constantly",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Melting Maelstrom",
+   "base": "Ultimate Mana Flask",
+   "kind": "flask",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Every 3 seconds during Effect, deal 100% of Mana spent in those seconds as Chaos Damage to Enemies within 3 metres",
+     "kind": "manual"
+    },
+    {
+     "line": "Deals 25% of current Mana as Chaos Damage to you when Effect ends",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Nascent Hope",
+   "base": "Thawing Charm",
+   "kind": "flask",
+   "lines": 3,
+   "unread": [
+    {
+     "line": "Used when you become Frozen",
+     "kind": "defence"
+    },
+    {
+     "line": "(20-25)% Chance to gain a Charge when you kill an enemy",
+     "kind": "manual"
+    },
+    {
+     "line": "Energy Shield Recharge starts on use",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Ngamahu's Chosen",
+   "base": "Ruby Charm",
+   "kind": "flask",
+   "lines": 3,
+   "unread": [
+    {
+     "line": "Used when you take Fire damage from a Hit",
+     "kind": "defence"
+    },
+    {
+     "line": "Grants up to your maximum Rage on use",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Olroth's Resolve",
+   "base": "Ultimate Life Flask",
+   "kind": "flask",
+   "lines": 3,
+   "unread": [
+    {
+     "line": "Gain Guard equal to Current Runic Ward for 10 seconds when Effect ends",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Opportunity",
+   "base": "Ultimate Life Flask",
+   "kind": "flask",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Effect is not removed when Unreserved Life is Filled",
+     "kind": "defence"
+    },
+    {
+     "line": "Cannot be Used manually",
+     "kind": "defence"
+    },
+    {
+     "line": "Used when you release a skill with Perfect Timing",
+     "kind": "manual"
+    },
+    {
+     "line": "Skills have (80-120)% longer Perfect Timing window during effect",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Rite of Passage",
+   "base": "Golden Charm",
+   "kind": "flask",
+   "lines": 2,
+   "unread": [
+    {
+     "line": "Used when you kill a Rare or Unique enemy",
+     "kind": "defence"
+    },
+    {
+     "line": "Possessed by Spirit Of The Cat for (10-20) seconds on use",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Sanguis Heroum",
+   "base": "Staunching Charm",
+   "kind": "flask",
+   "lines": 3,
+   "unread": [
+    {
+     "line": "Used when you start Bleeding",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Black Cat",
+   "base": "Grounding Charm",
+   "kind": "flask",
+   "lines": 3,
+   "unread": [
+    {
+     "line": "Used when you become Shocked",
+     "kind": "defence"
+    },
+    {
+     "line": "Lightning Damage of Enemies Hitting you is Unlucky during effect",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Fall of the Axe",
+   "base": "Silver Charm",
+   "kind": "flask",
+   "lines": 2,
+   "unread": [
+    {
+     "line": "Used when you are affected by a Slow",
+     "kind": "defence"
+    },
+    {
+     "line": "Grants Onslaught during effect",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Uhtred's Chalice",
+   "base": "Transcendent Mana Flask",
+   "kind": "flask",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Mana Recovery from Flasks can Overflow maximum Mana during Effect",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Valako's Roar",
+   "base": "Topaz Charm",
+   "kind": "flask",
+   "lines": 3,
+   "unread": [
+    {
+     "line": "Used when you take Lightning damage from a Hit",
+     "kind": "defence"
+    },
+    {
+     "line": "Grants a Frenzy Charge on use",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Apep's Supremacy",
+   "base": "Voodoo Focus",
+   "kind": "focus",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "+25% chance to be Poisoned",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Deathrattle",
+   "base": "Twig Focus",
+   "kind": "focus",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "20% chance for Energy Shield Recharge to start when you Kill an Enemy",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Effigy of Cruelty",
+   "base": "Antler Focus",
+   "kind": "focus",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Critical Hits with Spells apply (1-3) Stack of Critical Weakness",
+     "kind": "state",
+     "states": [
+      "critWeakness"
+     ],
+     "when": "crit",
+     "spells": true
+    }
+   ]
+  },
+  {
+   "name": "Grip of Kulemak",
+   "base": "Abyssal Signet",
+   "kind": "generated",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Targets affected by Abyssal Wasting in your Presence have double Power",
+     "kind": "manual"
+    },
+    {
+     "line": "Abyssal Wasting you inflict has Infinite Duration",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Heart of the Well",
+   "base": "Diamond",
+   "kind": "generated",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "(5-10)% chance to Aggravate Bleeding on targets you Hit with Attacks",
+     "kind": "state",
+     "states": [
+      "aggravate"
+     ],
+     "when": "hit",
+     "chance": 10.0
+    }
+   ]
+  },
+  {
+   "name": "Loreweave",
+   "base": "Ornate Ringmail",
+   "kind": "generated",
+   "lines": 10,
+   "unread": [
+    {
+     "line": "Ignites you inflict spread to other Enemies that stay within 1.5 metres for 1 second",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Aerisvane's Wings",
+   "base": "Burnished Gauntlets",
+   "kind": "gloves",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Decimating Strike",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Atziri's Acuity",
+   "base": "Moulded Mitts",
+   "kind": "gloves",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "10% of Physical damage dealt by your Hits causes Blood Loss",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Blessed Bonds",
+   "base": "Linen Wraps",
+   "kind": "gloves",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Inflict Cold Exposure on Igniting an Enemy",
+     "kind": "state",
+     "states": [
+      "coldExposure"
+     ],
+     "when": "ignite"
+    },
+    {
+     "line": "Inflict Fire Exposure on Shocking an Enemy",
+     "kind": "state",
+     "states": [
+      "fireExposure"
+     ],
+     "when": "shock"
+    },
+    {
+     "line": "Inflict Lightning Exposure on Critical Hit",
+     "kind": "state",
+     "states": [
+      "lightningExposure"
+     ],
+     "when": "crit"
+    }
+   ]
+  },
+  {
+   "name": "Demon Stitcher",
+   "base": "Intricate Gloves",
+   "kind": "gloves",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Sacrifice (5-15)% of maximum Life to gain that much Energy Shield when you Cast a Spell",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Dreadfist",
+   "base": "Bolstered Mitts",
+   "kind": "gloves",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Critical Hits inflict Impale",
+     "kind": "manual"
+    },
+    {
+     "line": "Critical Hits cannot Extract Impale",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Gravebind",
+   "base": "Rope Cuffs",
+   "kind": "gloves",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Your other Modifiers to Rarity of Items found do not apply",
+     "kind": "defence"
+    },
+    {
+     "line": "Enemies in your Presence killed by anyone count as being killed by you instead",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Hateforge",
+   "base": "Moulded Mitts",
+   "kind": "gloves",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Gain a random Charge on reaching Maximum Rage, no more than once every (3-6) seconds",
+     "kind": "manual"
+    },
+    {
+     "line": "Lose all Rage on reaching Maximum Rage",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Horror's Flight",
+   "base": "Engraved Bracers",
+   "kind": "gloves",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Gain 1 Fear Incarnate when you Cull a target",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Killjoy",
+   "base": "Linen Wraps",
+   "kind": "gloves",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Flasks do not recover Life",
+     "kind": "defence"
+    },
+    {
+     "line": "On-Kill Effects happen twice",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Lochtonial Caress",
+   "base": "Tempered Mitts",
+   "kind": "gloves",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Share Charges with Allies in your Presence",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Maligaro's Virtuosity",
+   "base": "Fine Bracers",
+   "kind": "gloves",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Your Critical Hit Chance cannot be Rerolled",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Shackles of the Wretched",
+   "base": "Aged Cuffs",
+   "kind": "gloves",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "You cannot be Chilled for 6 seconds after being Chilled",
+     "kind": "defence"
+    },
+    {
+     "line": "You cannot be Frozen for 6 seconds after being Frozen",
+     "kind": "defence"
+    },
+    {
+     "line": "You cannot be Ignited for 6 seconds after being Ignited",
+     "kind": "defence"
+    },
+    {
+     "line": "You cannot be Shocked for 6 seconds after being Shocked",
+     "kind": "defence"
+    },
+    {
+     "line": "Curses you inflict are reflected back to you",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Prisoner's Manacles",
+   "base": "Kalguuran Cuffs",
+   "kind": "gloves",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Debuffs you inflict have (20-30)% increased Slow Magnitude",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Cornathaum",
+   "base": "Heavy Crown",
+   "kind": "helmet",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "5% increased Experience gain",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Corona of the Red Sun",
+   "base": "Warrior Greathelm",
+   "kind": "helmet",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Leeching Life from your Hits causes Allies in your Presence to also Leech the same amount of Life",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Crown of Thorns",
+   "base": "Twig Circlet",
+   "kind": "helmet",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Lose 5 Life when you use a Skill",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Crown of the Pale King",
+   "base": "Cultist Crown",
+   "kind": "helmet",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Thorns can Retaliate against all Hits",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Greymake",
+   "base": "Brimmed Helm",
+   "kind": "helmet",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Has 4 Augment Sockets",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Indigon",
+   "base": "Magus Tiara",
+   "kind": "helmet",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Mana Recovery other than Regeneration cannot Recover Mana",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Keeper of the Arc",
+   "base": "Spiritbone Crown",
+   "kind": "helmet",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Alternating every 5 seconds:",
+     "kind": "defence"
+    },
+    {
+     "line": "Take 40% less Damage from Hits",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Radiant Grief",
+   "base": "Lace Hood",
+   "kind": "helmet",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Enemies in your Presence are Ignited as though dealt 200 Base Fire Damage",
+     "kind": "state",
+     "states": [
+      "ignite"
+     ],
+     "when": "always"
+    }
+   ]
+  },
+  {
+   "name": "Scold's Bridle",
+   "base": "Jade Tiara",
+   "kind": "helmet",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Take (25-100)% of Mana Costs you pay for Skills as Physical Damage",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Black Insignia",
+   "base": "Corsair Cap",
+   "kind": "helmet",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Gain Tailwind on Critical Hit, no more than once per second",
+     "kind": "manual"
+    },
+    {
+     "line": "Lose all Tailwind when Hit",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Bringer of Rain",
+   "base": "Decorated Helm",
+   "kind": "helmet",
+   "lines": 8,
+   "unread": [
+    {
+     "line": "Has 4 Augment Sockets",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Devouring Diadem",
+   "base": "Wicker Tiara",
+   "kind": "helmet",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Every 3 seconds, Consume a nearby Corpse to Recover 20% of maximum Life",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Hollow Mask",
+   "base": "Hewn Mask",
+   "kind": "helmet",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Remnants you create affect Allies in your Presence as well as you when collected",
+     "kind": "manual"
+    },
+    {
+     "line": "(80-100)% increased Reservation Efficiency of Remnant Skills",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Smiling Knight",
+   "base": "Cowled Helm",
+   "kind": "helmet",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Aggravate Bleeding on targets you Critically Hit with Attacks",
+     "kind": "state",
+     "states": [
+      "aggravate"
+     ],
+     "when": "crit",
+     "attacks": true
+    }
+   ]
+  },
+  {
+   "name": "Vestige of Darkness",
+   "base": "Tenebrous Crown",
+   "kind": "helmet",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "The Bodach haunts your Presence",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Brutus' Lead Sprinkler",
+   "base": "Morning Star",
+   "kind": "mace",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Hits with this Weapon have 5% chance to Trigger Molten Shower per 25 Strength",
+     "kind": "trigger",
+     "skill": "Molten Shower",
+     "event": "hit",
+     "chance": 5.0,
+     "perStrength": 25.0
+    }
+   ]
+  },
+  {
+   "name": "Hoghunt",
+   "base": "Felled Greatclub",
+   "kind": "mace",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Maim on Critical Hit",
+     "kind": "state",
+     "states": [
+      "maim"
+     ],
+     "when": "crit"
+    }
+   ]
+  },
+  {
+   "name": "Hrimnor's Hymn",
+   "base": "Oak Greathammer",
+   "kind": "mace",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Slam Skills you use yourself cause an additional Aftershock",
+     "kind": "repeat",
+     "types": "Slam",
+     "extra": 1
+    }
+   ]
+  },
+  {
+   "name": "Nebuloch",
+   "base": "Brigand Mace",
+   "kind": "mace",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Attacks consume an Endurance Charge to Critically Hit",
+     "kind": "crit",
+     "charge": "Endurance"
+    }
+   ]
+  },
+  {
+   "name": "Olrovasara",
+   "base": "Torment Club",
+   "kind": "mace",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "On Hitting an enemy, gains maximum added Lightning damage equal to",
+     "kind": "manual"
+    },
+    {
+     "line": "the enemy's Power for 20 seconds, up to a total of 500",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Sadist's Mercy",
+   "base": "Flanged Mace",
+   "kind": "mace",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Hits with this Weapon inflict (2-5) Gruelling Madness",
+     "kind": "manual"
+    },
+    {
+     "line": "Enemies in your Presence have additional Power equal to their Gruelling Madness",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Sculpted Suffering",
+   "base": "Warpick",
+   "kind": "mace",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Breaks Armour equal to 40% of damage from Hits with this weapon",
+     "kind": "state",
+     "states": [
+      "armourBreak"
+     ],
+     "when": "hit"
+    },
+    {
+     "line": "Fully Armour Broken enemies you kill with Hits Shatter",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Seeing Stars",
+   "base": "Marching Mace",
+   "kind": "mace",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Energy Generation is doubled",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Serle's Grit",
+   "base": "Kalguuran Forgehammer",
+   "kind": "mace",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Skills which Empower an Attack have (10-20)% chance to not count that Attack",
+     "kind": "manual"
+    },
+    {
+     "line": "(40-50) to (80-100) added Physical Thorns damage per Runic Plate",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Empty Roar",
+   "base": "Cultist Greathammer",
+   "kind": "mace",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Strikes deal Splash Damage",
+     "kind": "repeat",
+     "types": "Strike",
+     "splash": true
+    }
+   ]
+  },
+  {
+   "name": "The Hammer of Faith",
+   "base": "Giant Maul",
+   "kind": "mace",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Every 10 seconds, gain a random non-damaging Shrine buff for 20 seconds",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Twisted Empyrean",
+   "base": "Aberrant Sledge",
+   "kind": "mace",
+   "lines": 8,
+   "unread": [
+    {
+     "line": "Convert 100% of Fire Damage with Mace Skills to Cold Damage",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Wylund's Stake",
+   "base": "Smithing Hammer",
+   "kind": "mace",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Hits Break (30-50) Armour",
+     "kind": "state",
+     "states": [
+      "armourBreak"
+     ],
+     "when": "hit"
+    },
+    {
+     "line": "Inflicts Elemental Exposure when this Weapon Fully Breaks Armour",
+     "kind": "state",
+     "states": [
+      "fireExposure",
+      "coldExposure",
+      "lightningExposure"
+     ],
+     "when": "armourBreak"
+    }
+   ]
+  },
+  {
+   "name": "Blackgleam",
+   "base": "Fire Quiver",
+   "kind": "quiver",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Projectiles Pierce all Ignited enemies",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Cadiro's Gambit",
+   "base": "Primed Quiver",
+   "kind": "quiver",
+   "lines": 2,
+   "unread": [
+    {
+     "line": "Each Arrow fired is a Crescendo, Splinter, Reversing, Diamond, Covetous, or Blunt Arrow",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Drillneck",
+   "base": "Penetrating Quiver",
+   "kind": "quiver",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Attack Projectiles Return if they Pierced at least (2-4) times",
+     "kind": "flight"
+    },
+    {
+     "line": "Projectiles deal (42-64)% increased Damage with Hits for each time they have Pierced",
+     "kind": "flight"
+    },
+    {
+     "line": "Projectiles have (42-64)% increased Critical Hit chance for each time they have Pierced",
+     "kind": "flight"
+    }
+   ]
+  },
+  {
+   "name": "Murkshaft",
+   "base": "Toxic Quiver",
+   "kind": "quiver",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Blind Targets when you Poison them",
+     "kind": "state",
+     "states": [
+      "blind"
+     ],
+     "when": "poison"
+    }
+   ]
+  },
+  {
+   "name": "Berek's Grip",
+   "base": "Two-Stone Ring",
+   "kind": "ring",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Wind Skills which can be boosted by Elemental Ground Surfaces count",
+     "kind": "manual"
+    },
+    {
+     "line": "as being boosted by Shocked Ground",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Berek's Pass",
+   "base": "Two-Stone Ring",
+   "kind": "ring",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Wind Skills which can be boosted by Elemental Ground Surfaces count",
+     "kind": "manual"
+    },
+    {
+     "line": "as being boosted by Chilled Ground",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Berek's Respite",
+   "base": "Two-Stone Ring",
+   "kind": "ring",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Wind Skills which can be boosted by Elemental Ground Surfaces count",
+     "kind": "manual"
+    },
+    {
+     "line": "as being boosted by Ignited Ground",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Blackflame",
+   "base": "Amethyst Ring",
+   "kind": "ring",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Withered you inflict also increases Fire Damage taken",
+     "kind": "manual"
+    },
+    {
+     "line": "Withered does not expire on Enemies Ignited by you",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Blackheart",
+   "base": "Iron Ring",
+   "kind": "ring",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "25% chance to Intimidate Enemies for 4 seconds on Hit",
+     "kind": "state",
+     "states": [
+      "intimidate"
+     ],
+     "when": "hit",
+     "chance": 25.0
+    }
+   ]
+  },
+  {
+   "name": "Blistering Bond",
+   "base": "Ruby Ring",
+   "kind": "ring",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "You take Fire Damage instead of Physical Damage from Bleeding",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Cracklecreep",
+   "base": "Ruby Ring",
+   "kind": "ring",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Ignites you inflict spread to other Enemies that stay within 1.5 metres for 1 second",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Eshtera's Path",
+   "base": "Ring",
+   "kind": "ring",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "+(5-10)% to Fire and Cold Resistances per Equipped Item with a Lightning Resistance Modifier",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Gifts from Above",
+   "base": "Prismatic Ring",
+   "kind": "ring",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "(20-30)% increased Rarity of Items Dropped by Enemies killed with a Critical Hit",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Glowswarm",
+   "base": "Lazuli Ring",
+   "kind": "ring",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Using a Mana Flask grants Guard equal to 100% of Flask's recovery amount for 4 seconds",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Icefang Orbit",
+   "base": "Iron Ring",
+   "kind": "ring",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "All Damage taken from Hits while Poisoned Contributes to Magnitude of Chill on you",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Levinstone",
+   "base": "Topaz Ring",
+   "kind": "ring",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Lightning Skills Chain +1 times",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Perandus Seal",
+   "base": "Gold Ring",
+   "kind": "ring",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "(10-15)% increased Quantity of Gold Dropped by Slain Enemies",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Polcirkeln",
+   "base": "Sapphire Ring",
+   "kind": "ring",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Enemies Chilled by your Hits can be Shattered as though Frozen",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Prized Pain",
+   "base": "Iron Ring",
+   "kind": "ring",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "(15-25)% chance to deal your Thorns Damage to Enemies you Hit with Melee Attacks",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Safrin's Resolve",
+   "base": "Ring",
+   "kind": "ring",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "+(5-10)% to Cold and Lightning Resistances per Equipped Item with a Fire Resistance Modifier",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Seed of Cataclysm",
+   "base": "Lazuli Ring",
+   "kind": "ring",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "5% reduced Critical Spell Damage Bonus per Critical Hit you've dealt with Spells Recently",
+     "kind": "manual"
+    },
+    {
+     "line": "(15-30)% chance for Spell Damage with Critical Hits to be Lucky",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Burrower",
+   "base": "Topaz Ring",
+   "kind": "ring",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Lightning Damage of Enemies Hitting you is Unlucky",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Taming",
+   "base": "Prismatic Ring",
+   "kind": "ring",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Wind Skills which can be boosted by Elemental Ground Surfaces can be boosted by multiple Elemental Ground Surfaces",
+     "kind": "manual"
+    },
+    {
+     "line": "Wind Skills which can be boosted by Elemental Ground Surfaces count",
+     "kind": "manual"
+    },
+    {
+     "line": "as being boosted by Ignited, Shocked, and Chilled Ground",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Thief's Torment",
+   "base": "Emerald Ring",
+   "kind": "ring",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "50% reduced Duration of Curses on you",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Veilpiercer",
+   "base": "Amethyst Ring",
+   "kind": "ring",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Curses you inflict spread to enemies within 3 metres when Cursed enemy dies",
+     "kind": "manual"
+    },
+    {
+     "line": "Gain 1 Dark Whisper every second there is a Cursed Enemy in your Presence",
+     "kind": "manual"
+    },
+    {
+     "line": "(20-40)% increased Damage with Hits against targets in your Presence",
+     "kind": "presence",
+     "mod": "40% increased Damage with Hits"
+    }
+   ]
+  },
+  {
+   "name": "Venopuncture",
+   "base": "Iron Ring",
+   "kind": "ring",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "All Damage taken from Hits while Bleeding Contributes to Magnitude of Chill on you",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Zaida's Longevity",
+   "base": "Ring",
+   "kind": "ring",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "+(5-10)% to Fire and Lightning Resistances per Equipped Item with a Cold Resistance Modifier",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Font of Power",
+   "base": "Omen Sceptre",
+   "kind": "sceptre",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "When a Party Member in your Presence Casts a Spell, you",
+     "kind": "defence"
+    },
+    {
+     "line": "Sacrifice 20% of Mana and they Leech that Mana",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Guiding Palm",
+   "base": "Shrine Sceptre",
+   "kind": "sceptre",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "50% of your Base Life Regeneration is granted to Allies in your Presence",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Guiding Palm of the Eye",
+   "base": "Shrine Sceptre",
+   "kind": "sceptre",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "50% of your Base Life Regeneration is granted to Allies in your Presence",
+     "kind": "defence"
+    },
+    {
+     "line": "Grants effect of Guided Freezing Shrine",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Guiding Palm of the Heart",
+   "base": "Shrine Sceptre",
+   "kind": "sceptre",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "50% of your Base Life Regeneration is granted to Allies in your Presence",
+     "kind": "defence"
+    },
+    {
+     "line": "Grants effect of Guided Meteoric Shrine",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Guiding Palm of the Mind",
+   "base": "Shrine Sceptre",
+   "kind": "sceptre",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "50% of your Base Life Regeneration is granted to Allies in your Presence",
+     "kind": "defence"
+    },
+    {
+     "line": "Grants effect of Guided Tempest Shrine",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Palm of the Dreamer",
+   "base": "Shrine Sceptre",
+   "kind": "sceptre",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Grants effect of Dreaming Gloom Shrine",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Sacred Flame",
+   "base": "Shrine Sceptre",
+   "kind": "sceptre",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Allies in your Presence Regenerate (2-3)% of their Maximum Life per second",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Sylvan's Effigy",
+   "base": "Stoic Sceptre",
+   "kind": "sceptre",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "You can have any number of Companions of different types",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Dark Defiler",
+   "base": "Rattling Sceptre",
+   "kind": "sceptre",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Gain 5% of Damage as Chaos Damage per Undead Minion",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Alkem Eira",
+   "base": "Blazon Crest Shield",
+   "kind": "shield",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Damage Blocked is Recouped as Mana",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Calgyra's Arc",
+   "base": "Ornate Buckler",
+   "kind": "shield",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Infinite Parry Range",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Dionadair",
+   "base": "Splintered Tower Shield",
+   "kind": "shield",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Double Stun Threshold while Shield is Raised",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Doomgate",
+   "base": "Braced Tower Shield",
+   "kind": "shield",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Enemies are Culled on Block",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Eyes of the Runefather",
+   "base": "Venerable Defender",
+   "kind": "shield",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Off-hand Hits inflict Runefather's Challenge",
+     "kind": "manual"
+    },
+    {
+     "line": "Inflicts Runefather's Challenge on enemies 6 metres in front of you when raised, no more than once every 2 seconds",
+     "kind": "manual"
+    },
+    {
+     "line": "Gain 1 Runefather's Boast per Power of targets affected by Runefather's Challenge you kill",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Lycosidae",
+   "base": "Rampart Tower Shield",
+   "kind": "shield",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Blocking Damage Poisons the Enemy as though dealing 200 Base Chaos Damage",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Merit of Service",
+   "base": "Pelage Targe",
+   "kind": "shield",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Allies in your Presence have Block Chance equal to yours",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "Nocturne",
+   "base": "Wooden Buckler",
+   "kind": "shield",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Parried enemies take more Spell Damage instead of more Attack Damage",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Redblade Banner",
+   "base": "Heraldric Tower Shield",
+   "kind": "shield",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Enemies in your Presence count as having double Power",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Silverthorne",
+   "base": "Spiked Buckler",
+   "kind": "shield",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Parrying applies 10 Stacks of Critical Weakness",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Window to Paradise",
+   "base": "Barricade Tower Shield",
+   "kind": "shield",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Inflict Elemental Exposure to Enemies 3 metres in front of you",
+     "kind": "manual"
+    },
+    {
+     "line": "for 4 seconds, every 0.25 seconds while raised",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Wulfsbane",
+   "base": "Painted Tower Shield",
+   "kind": "shield",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Intimidate Enemies on Block for 8 seconds",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Atziri's Contempt",
+   "base": "Pronged Spear",
+   "kind": "spear",
+   "lines": 8,
+   "unread": [
+    {
+     "line": "Spear Skills inflict a Bloodstone Lance on Hit, up to a maximum of 30 on each target",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Chainsting",
+   "base": "Hunting Spear",
+   "kind": "spear",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "(15-25)% chance to Maim on Hit",
+     "kind": "state",
+     "states": [
+      "maim"
+     ],
+     "when": "hit",
+     "chance": 25.0
+    }
+   ]
+  },
+  {
+   "name": "Saitha's Spear",
+   "base": "Barbed Spear",
+   "kind": "spear",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Aggravating any Bleeding with this Weapon also Aggravates all Ignites on the target",
+     "kind": "manual"
+    },
+    {
+     "line": "(25-40)% chance to Aggravate Bleeding on Hit",
+     "kind": "state",
+     "states": [
+      "aggravate"
+     ],
+     "when": "hit",
+     "chance": 40.0
+    }
+   ]
+  },
+  {
+   "name": "Skysliver",
+   "base": "Winged Spear",
+   "kind": "spear",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Rolls only the minimum or maximum Damage value for each Damage Type",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Spire of Ire",
+   "base": "Helix Spear",
+   "kind": "spear",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "When you Consume a Charge Trigger Chaotic Surge to gain 2 Chaos Surges",
+     "kind": "trigger",
+     "skill": "Chaotic Surge",
+     "event": "charge"
+    }
+   ]
+  },
+  {
+   "name": "The Ordained",
+   "base": "Grand Spear",
+   "kind": "spear",
+   "lines": 8,
+   "unread": [
+    {
+     "line": "Create a Fragment of Divinity in your Presence every 4 seconds",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Tyranny's Grip",
+   "base": "Ironhead Spear",
+   "kind": "spear",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Strikes deal Splash Damage",
+     "kind": "repeat",
+     "types": "Strike",
+     "splash": true
+    },
+    {
+     "line": "Knocks Back Enemies on Hit",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Collapsing Horizon",
+   "base": "Wyrm Quarterstaff",
+   "kind": "staff",
+   "lines": 4,
+   "unread": [
+    {
+     "line": "Trigger skills refund half of Energy spent",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Duality",
+   "base": "Warding Quarterstaff",
+   "kind": "staff",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Gain Finality for 0.5 seconds per Combo expended when using Skills",
+     "kind": "manual"
+    },
+    {
+     "line": "Gain (500-1000) Guard for 0.5 seconds per Combo expended when using Skills",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Dusk Vigil",
+   "base": "Ashen Staff",
+   "kind": "staff",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Trigger Ember Fusillade Skill on casting a Spell",
+     "kind": "trigger",
+     "skill": "Ember Fusillade",
+     "event": "spell"
+    }
+   ]
+  },
+  {
+   "name": "Earthbound",
+   "base": "Voltaic Staff",
+   "kind": "staff",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Trigger Spark Skill on killing a Shocked Enemy",
+     "kind": "trigger",
+     "skill": "Spark",
+     "event": "kill"
+    }
+   ]
+  },
+  {
+   "name": "Sire of Shards",
+   "base": "Chiming Staff",
+   "kind": "staff",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Spells fire Projectiles in a circle",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Raven's Flock",
+   "base": "Perching Staff",
+   "kind": "staff",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Minions have (10-20)% chance to inflict Gruelling Madness on Hit",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Searing Touch",
+   "base": "Pyrophyte Staff",
+   "kind": "staff",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Ignites you inflict spread to other Enemies that stay within 1.5 metres for 1 second",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Amor Mandragora",
+   "base": "Changeling Talisman",
+   "kind": "talisman",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Gain 1 Druidic Prowess for every 20 total Rage spent",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Fury of the King",
+   "base": "Ashbark Talisman",
+   "kind": "talisman",
+   "lines": 8,
+   "unread": [
+    {
+     "line": "Skills which require Glory generate (2-5) Glory every 2 seconds",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Surge of the Tide",
+   "base": "Lumbering Talisman",
+   "kind": "talisman",
+   "lines": 6,
+   "unread": [
+    {
+     "line": "Every second Slam Skill you use while Shapeshifted is Ancestrally Boosted",
+     "kind": "manual"
+    },
+    {
+     "line": "Every second Strike Skill you use while Shapeshifted is Ancestrally Boosted",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "The Flesh Poppet",
+   "base": "Vicious Talisman",
+   "kind": "talisman",
+   "lines": 7,
+   "unread": [
+    {
+     "line": "Copy a random Modifier from each enemy in your Presence when",
+     "kind": "manual"
+    },
+    {
+     "line": "you Shapeshift to an Animal form",
+     "kind": "manual"
+    },
+    {
+     "line": "Modifiers gained this way are lost after 30 seconds or when you next Shapeshift",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Enezun's Charge",
+   "base": "Volatile Wand",
+   "kind": "wand",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "25% chance to not destroy Corpses when Consuming Corpses",
+     "kind": "manual"
+    }
+   ]
+  },
+  {
+   "name": "Lifesprig",
+   "base": "Attuned Wand",
+   "kind": "wand",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Leeches 1% of maximum Life when you Cast a Spell",
+     "kind": "defence"
+    }
+   ]
+  },
+  {
+   "name": "The Wicked Quill",
+   "base": "Withered Wand",
+   "kind": "wand",
+   "lines": 5,
+   "unread": [
+    {
+     "line": "Spells have a 25% chance to inflict Withered for 4 seconds on Hit",
+     "kind": "manual"
+    }
+   ]
+  }
+ ]
+}

@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass
 
 from .. import knowledge
+from . import uniquemech
 from ..engine.luahost import lua_string
 from .unmodeled import _times
 
@@ -30,7 +31,14 @@ STATES = {"shock": "conditionEnemyShocked", "freeze": "conditionEnemyFrozen", "c
           "ignite": "conditionEnemyIgnited", "armourBreak": "conditionEnemyArmourBroken",
           "coldExposure": "conditionEnemyColdExposure", "fireExposure": "conditionEnemyFireExposure",
           "lightningExposure": "conditionEnemyLightningExposure", "electrocute": "conditionEnemyElectrocuted",
-          "bleed": "conditionEnemyBleeding"}
+          "bleed": "conditionEnemyBleeding", "maim": "conditionEnemyMaimed", "intimidate": "conditionEnemyIntimidated",
+          "blind": "conditionEnemyBlinded", "critWeakness": "conditionEnemyCriticalWeakness",
+          "aggravate": "conditionBleedAggravated"}
+# Uniques' lines PoB does not read (poe2lab.analysis.uniquemech): a state a skill puts on the dummies it hits counts
+# while the skill makes it happen at least once in STATE_WINDOW seconds; strikes' splash reaches SPLASH_RADIUS around
+# a target hit (an estimate: the game does not say it); the triggers a unique grants go off at their event's rate
+STATE_WINDOW = 4.0
+SPLASH_RADIUS = 1.5
 # what a skill puts on what it hits, read from PoB: an ailment its hits all but always inflict (its chance, %); what
 # the build can do at all (PoB's flags: breaking armour, exposures) - the default states of its area on the dummy
 APPLIES_CHANCE = 50
@@ -174,9 +182,11 @@ def beyond_pob(gaps, group: dict, name: str, supports, items: dict, weapon_set: 
                                       "local": gap.text_local, "from": src, "item": from_item,
                                       "scale": round(scale, 2)})
             continue
-        if from_item and not _DAMAGE_LINE.search(gap.text):
+        # a gear line kept when it may move damage, or when the uniques' rules know it (an aftershock, more charges)
+        known = from_item and uniquemech.classify(gap.text)["kind"] in uniquemech.DUMMY_KINDS
+        if from_item and not known and not _DAMAGE_LINE.search(gap.text):
             continue
-        if gap.likely_impact:
+        if gap.likely_impact or known:
             out["notCounted"].append({"text": " ".join(gap.text.split()), "local": " ".join(gap.text_local.split()),
                                       "from": src, "item": from_item})
     return out
@@ -337,6 +347,9 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
             ws = g.get("weaponSet") or shown  # the set the skill is used with (both: the one the build shows)
             beyond = beyond_pob(gaps, g, a["name"], supports, items, ws, types, can_parse)
             consumes = next((k for t, k in CONSUMES.items() if t in types), None)
+            # the unique lines of its weapon set PoB does not read, each as uniquemech has it
+            gear_rules = [uniquemech.classify(n["text"]) | {"line": n["text"], "from": n.get("from", "")}
+                          for n in beyond["notCounted"] if n.get("item")]
             own = [n["text"] for n in beyond["notCounted"] if not n.get("item")]
             out.append({
                 "id": f"{g['index']}:{i}", "group": g["index"], "index": i, "name": a["name"], "kind": kind,
@@ -365,7 +378,10 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
                 "shattered": next((float(m.group(1)) for line in own if (m := _SHATTERED.match(line))), None),
                 "critCharge": next((m.group(1).title() for n in beyond["notCounted"] if n.get("item") and "Attack" in types
                                     and (m := _CRIT_BY_CHARGE.match(n["text"]))), None),
+                "crit": _num(o, "CritChance"), "str": _num(o, "Str"), "presence": _num(o, "PresenceRadiusMetres"),
+                "gearRules": [r for r in gear_rules if r["kind"] in ("state", "trigger", "charges", "repeat", "presence")],
             })
+            _gear_effects(out[-1], types)
             if "IceCrystal" in types and kind == "damage":
                 out[-1]["crystal"] = c = _crystals(engine, g, i, a["name"], supports, o)
                 c["perUse"] = len(crystal_spots(c, 9.0, 0.0))
@@ -383,6 +399,25 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
                 out[-1]["copies"] = int(round(_num(o, "ProjectileCount"))) or MIRROR_COPIES
                 out[-1]["limit"] = int(_gem_stat(engine, g, a["name"], "base_mirror_of_refraction_limit")) or MIRROR_LIMIT
     return out
+
+
+def _gear_effects(s: dict, types: set):
+    """What the uniques' rules make of one skill: charges a use gains (on hit, on crit, all doubled), more hits (a
+    slam's aftershock, a strike's splash), the event a unique sets it off on."""
+    hits_skill = s["kind"] == "damage" and not s["triggered"]
+    double = any(r["kind"] == "charges" and r.get("double") for r in s["gearRules"])
+    for r in s["gearRules"]:
+        if r["kind"] == "charges" and r.get("charge") and hits_skill:
+            per = r["chance"] / 100 * (s["crit"] / 100 if r["when"] == "crit" else 1)
+            s["gains"][r["charge"]] = round(s["gains"].get(r["charge"], 0) + per, 3)
+        elif r["kind"] == "repeat" and r.get("types") == "Slam" and "Slam" in types:
+            s["aftershock"] = s.get("aftershock", 0) + r["extra"]
+        elif r["kind"] == "repeat" and r.get("splash") and "Melee" in types and "Attack" in types and "Slam" not in types:
+            s["splash"] = True
+        elif r["kind"] == "trigger" and s["triggered"] and r["skill"] == s["name"]:
+            s["event"] = {k: r[k] for k in ("event", "chance", "perStrength") if k in r}
+    if double:
+        s["gains"] = {k: v * 2 for k, v in s["gains"].items()}
 
 
 def _crystals(engine, g: dict, i: int, name: str, supports, o: dict) -> dict:
@@ -470,6 +505,13 @@ def hits_per_use(skill: dict, place: dict, dummies: list[Dummy], mirrors: list[t
         for d in dummies:
             if _dist(d.x, d.y, tx, ty) <= r + d.r:
                 hits[d.id] += 1
+        if skill.get("splash"):  # a strike's splash: the dummies around the ones it hits
+            struck = [d for d in dummies if hits[d.id]]
+            for d in dummies:
+                if not hits[d.id] and any(_dist(d.x, d.y, o.x, o.y) <= SPLASH_RADIUS + d.r for o in struck):
+                    hits[d.id] += 1
+        if skill.get("aftershock"):  # a slam's aftershocks: its hits again where it landed
+            hits = {i: n * (1 + skill["aftershock"]) for i, n in hits.items()}
         return hits
     base = math.atan2(ty, tx) if (tx or ty) else 0.0
     n = skill["projectiles"]
@@ -550,6 +592,8 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     def rate_of(s: dict, p: dict, seen: frozenset = frozenset()) -> float:
         if p.get("mode") == "warcry":  # with each warcry, where there are corpses: a pack, not a lone boss
             return warcry_rate if len(dummies) > 1 else 0.0
+        if p.get("mode") == "event" and s.get("event"):  # a unique sets it off: its event's rate
+            return event_rate(s["id"], s["event"], seen | {s["id"]})
         if p.get("mode") == "trigger":  # set off by another skill (the canvas' arrow): its uses times "per"
             src = p.get("by")
             if src not in places or src in seen or s["id"] in seen:
@@ -560,6 +604,20 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         if p.get("mode") == "generator":  # refilling a consumer's charges: its share of the cycle
             return fed[s["id"]]["generator"] if s["id"] in fed else uses_per_second(s, p | {"mode": "spam"})
         return uses_per_second(s, p)
+    def event_rate(sid: str, ev: dict, seen: frozenset) -> float:
+        """How often an event happens: spells cast, crits, hits of the weapon (times the chance, per Strength)."""
+        rows = [(by_id[i], p) for i, p in places.items() if i not in seen and by_id[i]["kind"] == "damage"
+                and not by_id[i]["triggered"]]
+        kind = ev["event"]
+        if kind == "spell":
+            return sum(rate_of(s, p, seen) for s, p in rows if "Spell" in s["types"])
+        if kind == "crit":
+            return sum(rate_of(s, p, seen) * s["crit"] / 100 for s, p in rows)
+        if kind == "hit":  # "N% chance per 25 Strength": the chance times the Strength's steps
+            steps = (rows[0][0]["str"] // ev["perStrength"]) if ev.get("perStrength") and rows else 1
+            chance = min(1.0, ev.get("chance", 100) / 100 * steps)
+            return sum(rate_of(s, p, seen) for s, p in rows if "Attack" in s["types"]) * chance
+        return float(places[sid].get("rate") or 1)  # a kill, a step, a charge: the player's rate
     # attacks that spend a charge to crit (critCharge): the charges the build gains a second over the attacks spending
     # them; the player's own share (critShare, %) when set
     def gained(kind: str) -> float:
@@ -578,13 +636,26 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
 
     # each dummy's state: the ailments the skills put on it, the curses whose zone it is in
     states: dict[str, set] = {d.id: set(scenario.get("always") or []) for d in dummies}
+    gear_states = {}  # what the uniques' lines add to each skill's states (shown with the result)
     for sid, p in places.items():
         s = by_id[sid]
-        if not p.get("states"):
+        put = set(p.get("states") or [])
+        for r in s.get("gearRules") or []:
+            if r["kind"] != "state" or (r.get("spells") and "Spell" not in s["types"]) or (r.get("attacks") and "Attack" not in s["types"]):
+                continue
+            when, often = r["when"], rate_of(s, p) * STATE_WINDOW * r.get("chance", 100) / 100
+            if when == "always":
+                for d in dummies:  # enemies in the Presence: every dummy
+                    states[d.id] |= set(r["states"])
+                gear_states.setdefault(sid, set()).update(r["states"])
+            elif (when == "hit" and often >= 1) or (when == "crit" and often * s["crit"] / 100 >= 1) or when in put:
+                put |= set(r["states"])
+                gear_states.setdefault(sid, set()).update(r["states"])
+        if not put:
             continue
         for i, n in hits_per_use(s, p, dummies, mirrors).items():
             if n:
-                states[i] |= {x for x in p["states"] if x in STATES}
+                states[i] |= {x for x in put if x in STATES}
     curses: dict[str, set] = {d.id: set() for d in dummies}
     states[CRYSTAL.id], curses[CRYSTAL.id] = set(), set()
     curse_gems = []
@@ -609,6 +680,10 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         extra += (f"{per_different * different:g}% increased Damage",)
 
     def damage(s: dict, d: Dummy, mods: tuple = ()) -> tuple[float, float]:
+        # a unique's line for the enemies in the Presence: the dummies within it
+        near = [r["mod"] for r in s.get("gearRules") or [] if r["kind"] == "presence"]
+        if near and _dist(d.x, d.y, 0, 0) <= (s.get("presence") or 0) + d.r:
+            mods = mods + tuple(near)
         if s.get("shattered") and shatters:
             mods = mods + (f"{s['shattered']:g}% more Damage",)
         key = (s["id"], d.kind, tuple(sorted(states[d.id])), tuple(sorted(curses[d.id])), mods)
@@ -729,6 +804,9 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     rows.sort(key=lambda r: -r["dps"])
     crystal_spots_shown = {i: crystal_spots(by_id[i]["crystal"], float(p.get("x", 0)), float(p.get("y", 0)))
                            for i, p in places.items() if by_id[i].get("crystal")}
+    for row in rows:
+        if row["id"] in gear_states:
+            row["gearStates"] = sorted(gear_states[row["id"]])
     return {"total": round(sum(per_dummy.values())), "skills": rows, "crystalSpots": crystal_spots_shown,
             "dummies": [{"id": d.id, "kind": d.kind, "dps": round(per_dummy[d.id]), "states": sorted(states[d.id]),
                          "curses": sorted(curses[d.id])} for d in dummies],
@@ -1068,6 +1146,8 @@ def default_scenario(catalogue: list[dict]) -> dict:
             return "warcry"
         # set off by something (a trigger, a warcry, a kill: PoB has no rate of its own for it): once a second; a
         # warcry with no cooldown (its cooldown bypassed by Endurance Charges): every few seconds, not spammed
+        if s.get("event") and s["event"]["event"] in ("spell", "crit", "hit"):  # a unique sets it off: its event's rate
+            return "event"
         if s["triggered"] or not s.get("speed"):
             return "rate"
         if s is spam_pick and generator:

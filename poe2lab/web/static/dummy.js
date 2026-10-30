@@ -5,7 +5,8 @@
 const DM_FIELD = { x0: -4, x1: 22, y0: -9, y1: 9 };  // metres shown
 const DM_KIND_COLOR = { normal: "#9aa3ad", rare: "#e8c547", boss: "#e0803a", pinnacle: "#d9534f", uber: "#b04ad9" };
 const DM_SKILL_COLORS = ["#5fb4ff", "#5fc98d", "#ffb347", "#c38bff", "#ff7aa8", "#7fe0e0", "#e0e070", "#ff8f5f"];
-const DM_STATES = ["shock", "freeze", "chill", "ignite", "bleed", "armourBreak", "coldExposure", "fireExposure", "lightningExposure", "electrocute"];
+const DM_STATES = ["shock", "freeze", "chill", "ignite", "bleed", "armourBreak", "coldExposure", "fireExposure", "lightningExposure", "electrocute",
+  "maim", "intimidate", "blind", "critWeakness", "aggravate"];
 const DM = { cat: null, build: null, sc: null, res: null, timer: 0, token: 0 };
 
 const dmKey = () => "poe2lab.dummy:" + (state.build ? state.build.name : "");
@@ -249,7 +250,7 @@ function dmPanel(draw) {
     const p = sc.skills[s.id];
     const color = DM_SKILL_COLORS[i % DM_SKILL_COLORS.length];
     const mode = h("select", { onchange: (e) => { p.mode = e.target.value; dmChanged(); } },
-      ["spam", "cooldown", "interval", "rate", "sustain", ...(s.corpses ? ["warcry"] : []), ...(s.consumes ? ["charges"] : []),
+      ["spam", "cooldown", "interval", "rate", "sustain", ...(s.corpses ? ["warcry"] : []), ...(s.event ? ["event"] : []), ...(s.consumes ? ["charges"] : []),
         ...(Object.keys(s.gains || {}).length ? ["generator"] : [])].map((m) => h("option", { value: m, selected: p.mode === m }, t("dmMode_" + m))));
     // a skill spending charges: which skill refills them and how many a use of it gains (the build's lines; the player's)
     const gens = s.consumes ? dmg.filter((x) => x.id !== s.id && !x.triggered && (x.gains || {})[s.consumes]) : [];
@@ -280,6 +281,12 @@ function dmPanel(draw) {
       p.on ? h("div", { class: "row small" }, mode, field, unit,
         h("label", { class: "row small", title: t("dmSplitHint") }, h("input", { type: "checkbox", checked: !!p.split, onchange: (e) => { p.split = e.target.checked; dmChanged(false); } }), t("dmSplit"))) : null,
       p.on ? charges : null,
+      (s.gearRules || []).length || s.aftershock || s.splash || s.event ? h("div", { class: "small dm-gear" }, h("span", { class: "muted" }, t("dmGearRules"), " "),
+        [...new Map((s.gearRules || []).map((r) => [r.line, r])).values()].map((r) => h("span", { class: "chip small", title: `${r.from || ""}\n${r.line}` },
+          t("dmGear_" + r.kind), r.states ? `: ${r.states.map((k) => t("dmSt_" + k)).join(", ")}` : "", r.skill ? `: ${trName(r.skill)}` : "")),
+        s.aftershock ? h("span", { class: "chip small" }, t("dmAftershock", s.aftershock)) : null,
+        s.splash ? h("span", { class: "chip small" }, t("dmSplash", 1.5)) : null,
+        s.event ? h("span", { class: "chip small" }, t("dmEvent_" + s.event.event)) : null) : null,
       // its weapon's attacks spend a charge to crit (Nebuloch): the share counted from the build's charges, or the player's
       p.on && s.critCharge ? h("label", { class: "row small", title: t("dmCritChargeHint", t("dmCharge_" + s.critCharge)) }, t("dmCritCharge"),
         h("input", { type: "number", min: 0, max: 100, step: 5, style: "width:60px", placeholder: t("dmAuto"), value: p.critShare ?? "",
@@ -329,6 +336,7 @@ function dmResult() {
         s.sim ? h("div", { class: "small" }, t("dmSimStats", fmt(s.sim.shattered, 1), fmt(s.sim.copiesPerCast, 1), fmt(s.sim.hitsPerCast, 1), fmt(s.sim.avgPierced, 1), s.sim.maxPierced, Math.max(0, ...(s.sim.inAir || [0])))) : null,
         s.sim && s.sim.crystalsPierced ? h("div", { class: "small" }, t("dmCrystalsPierced", fmt(s.sim.crystalsPierced, 1))) : null,
         s.crystals ? h("div", { class: "small" }, t("dmCrystalStats", s.crystals.perUse, fmt(s.crystals.broken, 1), s.crystals.alive)) : null,
+        (s.gearStates || []).length ? h("div", { class: "small" }, t("dmGearStates", s.gearStates.map((k) => t("dmSt_" + k)).join(", "))) : null,
         s.critShare !== undefined ? h("div", { class: "small" }, t("dmCritShare", Math.round(s.critShare * 100), t("dmCharge_" + s.critCharge))) : null,
         s.cycle ? h("div", { class: "small" }, t("dmCycle", s.cycle.refill, fmt(s.cycle.gain, 1), fmt(s.cycle.burst), fmt(s.cycle.time, 2))) : null)))),
     // what the constructor's canvas put on the layout (its arrows and conditions)
