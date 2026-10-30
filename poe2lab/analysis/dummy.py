@@ -33,7 +33,14 @@ STATES = {"shock": "conditionEnemyShocked", "freeze": "conditionEnemyFrozen", "c
           "lightningExposure": "conditionEnemyLightningExposure", "electrocute": "conditionEnemyElectrocuted",
           "bleed": "conditionEnemyBleeding", "maim": "conditionEnemyMaimed", "intimidate": "conditionEnemyIntimidated",
           "blind": "conditionEnemyBlinded", "critWeakness": "conditionEnemyCriticalWeakness",
-          "aggravate": "conditionBleedAggravated"}
+          "aggravate": "conditionBleedAggravated", "pinned": "conditionEnemyPinned",
+          "immobilised": "conditionEnemyImmobilised", "crushed": "conditionEnemyCrushed",
+          "ash": "conditionEnemyCoveredInAsh", "frost": "conditionEnemyCoveredInFrost",
+          "heavyStun": "conditionEnemyHeavyStunned", "unnerved": "conditionEnemyUnnerved"}
+# What happened "recently" (the game's 4 seconds) PoB asks in its Configuration, decided by the layout's rates: a crit,
+# a hit that did not crit, an enemy frozen, a Power Charge gained; a kill (and of a shocked enemy) on a pack - the
+# lone boss is not killed while it is fought
+RECENT = 4.0
 # Uniques' lines PoB does not read (poe2lab.analysis.uniquemech): a state a skill puts on the dummies it hits counts
 # while the skill makes it happen at least once in STATE_WINDOW seconds; strikes' splash reaches SPLASH_RADIUS around
 # a target hit (an estimate: the game does not say it); the triggers a unique grants go off at their event's rate
@@ -713,6 +720,15 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
              r["max"] if how == "crit" and crits >= 1 else r["max"] * crits if how == "crit" else
              spells * r.get("chance", 100) / 100 * r.get("duration", 4) if how == "spellHit" else 0)
         stack_cfg[r["var"]] = max(stack_cfg.get(r["var"], 0), min(r["max"], round(n)))
+    noncrits = sum(rate_of(s, p) * (1 - s.get("crit", 0) / 100) for s, p in hit_rows)
+    crit_rate = sum(rate_of(s, p) * s.get("crit", 0) / 100 for s, p in hit_rows)
+    power = sum((s.get("gains") or {}).get("Power", 0) * rate_of(s, p) for s, p in hit_rows)
+    pack = len(dummies) > 1
+    recent_cfg = {"conditionCritRecently": crit_rate * RECENT >= 1, "conditionNonCritRecently": noncrits * RECENT >= 1,
+                  "conditionFrozenEnemyRecently": any("freeze" in states[d.id] for d in dummies),
+                  "conditionGainedPowerChargeRecently": power * RECENT >= 1,
+                  "conditionKilledRecently": pack,
+                  "conditionKilledShockedLast3Seconds": pack and any("shock" in states[d.id] for d in dummies)}
     curses: dict[str, set] = {d.id: set() for d in dummies}
     states[CRYSTAL.id], curses[CRYSTAL.id] = set(), set()
     curse_gems = []
@@ -759,8 +775,11 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         dist = far.get(d.id, 0)
         key = (s["id"], d.kind, tuple(sorted(states[d.id])), tuple(sorted(curses[d.id])), mods, dist)
         if key not in cache:
-            cfg = {**(scenario.get("config") or {}), **(places.get(":".join(s["id"].split(":")[:2]), {}).get("config") or {}),
-                   "enemyLevel": level, **KINDS[d.kind], **warcry_cfg, **stack_cfg, **{STATES[x]: True for x in states[d.id]},
+            # the build's Configuration, what the layout decides, then the canvas' own conditions for this skill
+            cfg = {**(scenario.get("config") or {}), **recent_cfg,
+                   **(places.get(":".join(s["id"].split(":")[:2]), {}).get("config") or {}),
+                   "enemyLevel": level, **KINDS[d.kind], **warcry_cfg, **stack_cfg,
+                   **{STATES[x]: True for x in states[d.id]},
                    "enemyDistance": dist * 10, **({"conditionAtCloseRange": True} if dist <= CLOSE_RANGE else {}),
                    **({"conditionSurrounded": True} if surrounded else {})}
             off = [(c["group"], c["index"]) for c in curse_gems if c["id"] not in curses[d.id]]
@@ -897,7 +916,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             row["gearStates"] = sorted(gear_states[row["id"]])
     return {"total": round(sum(per_dummy.values())), "skills": rows,
             "char": {"x": round(cx, 2), "y": round(cy, 2), "auto": auto}, "surrounded": surrounded, "around": around,
-            "stacks": stack_cfg, "crystalSpots": crystal_spots_shown,
+            "stacks": stack_cfg, "recent": {k: v for k, v in recent_cfg.items()}, "crystalSpots": crystal_spots_shown,
             "dummies": [{"id": d.id, "kind": d.kind, "dps": round(per_dummy[d.id]), "states": sorted(states[d.id]),
                          "curses": sorted(curses[d.id])} for d in dummies],
             "best": round(max(per_dummy.values(), default=0)),

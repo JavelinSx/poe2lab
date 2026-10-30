@@ -6,7 +6,7 @@ const DM_FIELD = { x0: -4, x1: 22, y0: -9, y1: 9 };  // metres shown
 const DM_KIND_COLOR = { normal: "#9aa3ad", rare: "#e8c547", boss: "#e0803a", pinnacle: "#d9534f", uber: "#b04ad9" };
 const DM_SKILL_COLORS = ["#5fb4ff", "#5fc98d", "#ffb347", "#c38bff", "#ff7aa8", "#7fe0e0", "#e0e070", "#ff8f5f"];
 const DM_STATES = ["shock", "freeze", "chill", "ignite", "bleed", "armourBreak", "coldExposure", "fireExposure", "lightningExposure", "electrocute",
-  "maim", "intimidate", "blind", "critWeakness", "aggravate"];
+  "maim", "intimidate", "blind", "critWeakness", "aggravate", "pinned", "immobilised", "crushed", "ash", "frost", "heavyStun", "unnerved"];
 const DM = { cat: null, build: null, sc: null, res: null, timer: 0, token: 0 };
 
 const dmKey = () => "poe2lab.dummy:" + (state.build ? state.build.name : "");
@@ -351,6 +351,9 @@ function dmResult() {
         (s.gearStates || []).length ? h("div", { class: "small" }, t("dmGearStates", s.gearStates.map((k) => t("dmSt_" + k)).join(", "))) : null,
         s.critShare !== undefined ? h("div", { class: "small" }, t("dmCritShare", Math.round(s.critShare * 100), t("dmCharge_" + s.critCharge))) : null,
         s.cycle ? h("div", { class: "small" }, t("dmCycle", s.cycle.refill, fmt(s.cycle.gain, 1), fmt(s.cycle.burst), fmt(s.cycle.time, 2))) : null)))),
+    // what happened "recently", decided by the layout (on: ticked for PoB, off: not)
+    r.recent ? h("div", { class: "small" }, h("b", {}, t("dmRecent")), " ",
+      Object.entries(r.recent).map(([k, v]) => h("span", { class: "chip small" + (v ? " ok" : "") }, (v ? "✓ " : "✗ ") + t("dmRecent_" + k)))) : null,
     // counts the uniques' lines give PoB, worked out from the layout's rates
     Object.keys(r.stacks || {}).length ? h("div", { class: "small" }, h("b", {}, t("dmStacks")), " ",
       Object.entries(r.stacks).map(([k, v]) => `${t("dmStack_" + k)} ${v}`).join(", ")) : null,
