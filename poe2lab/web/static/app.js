@@ -5607,7 +5607,22 @@ function renderSkillsBuild(r) {
       mechChips(it), termChips(it.terms))))), "uniques", t("skUniquesSum", r.items.length)) : null;
   const grid = h("div", { class: "grid cards masonry" }, cards);
   DATA.skills("roles").then((rr) => fillRoles(grid, rr)).catch(() => {});
-  return [skillLinksCard(), items, grid].filter(Boolean);
+  // the links as the constructor's canvas: the same arrows and conditions (the dummy counts them), each card with
+  // its skills' numbers and its supports' worth; the full cards under it
+  const cgData = { skills: r.groups.filter((g) => g.gems.length).map((g) => ({ id: "sk:" + g.actives.map((a) => a.name).join("+"),
+    enabled: g.enabled, main: g.main, actives: g.actives.map((a) => a.name), g,
+    gems: g.gems.map((x) => ({ name: x.name, support: x.support, enabled: x.enabled })) })) };
+  const canvas = h("div");
+  const drawCanvas = () => canvas.replaceChildren(ctSkillGraph(cgData, { redraw: drawCanvas, width: 290,
+    extra: (grp) => {
+      const sups = grp.g.gems.filter((x) => x.support);
+      return h("div", { class: "stack cg-extra" }, headNums(grp.g), triggerBlock(grp.g),
+        sups.length ? h("div", { class: "sk-pills" }, sups.map((x) => supportPill(x, grp.g))) : null);
+    },
+    height: (grp) => 110 + 26 * grp.actives.length + 31 * grp.gems.filter((x) => x.support).length }));
+  drawCanvas();
+  const detail = h("details", { class: "sk-detail" }, h("summary", { class: "section-title" }, t("skDetailCards")), grid);
+  return [skillLinksCard(), canvas, items, detail].filter(Boolean);
 }
 
 // uniques of the whole game that go with the build's skills (mechanics, skill kinds, damage types, shared terms)
