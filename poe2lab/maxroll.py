@@ -162,10 +162,17 @@ def item_text(item: dict, by_id: dict, bases: dict, uniques: dict, unknown: list
 
 def allocation(history: list) -> list[tuple[int, int]]:
     """The tree a planner's history ends with, as (node id, weapon set: 0 for both) in the order taken: a history is
-    steps - a node id (taken), {"id", "set"} (taken for one weapon set), {"remove": [ids]} (given back)."""
+    steps - a node id (taken), {"id", "set"} (taken for one weapon set), {"add": [ids or {"id", "set"}]} (several
+    taken at once: the planner's newer format), {"remove": [ids]} (given back)."""
     taken: dict[tuple[int, int], None] = {}
     for step in history:
-        if isinstance(step, dict) and "remove" in step:
+        if isinstance(step, dict) and "add" in step:
+            for x in step.get("add") or []:
+                if isinstance(x, dict) and "id" in x:
+                    taken[(int(x["id"]), int(x.get("set") or 0))] = None
+                elif isinstance(x, (int, float)):
+                    taken[(int(x), 0)] = None
+        elif isinstance(step, dict) and "remove" in step:
             gone = {int(i) for i in step.get("remove") or []}
             taken = {k: None for k in taken if k[0] not in gone}
         elif isinstance(step, dict) and "id" in step:

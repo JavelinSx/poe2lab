@@ -9,6 +9,8 @@ def test_tree_history_replayed():
     """Nodes taken, taken for one weapon set, given back - the tree a stage ends with, in the order taken."""
     history = [1, 2, {"id": 3, "set": 2}, {"remove": [2]}, 4, {"id": 2, "set": 1}]
     assert maxroll.allocation(history) == [(1, 0), (3, 2), (4, 0), (2, 1)]
+    # the planner's newer steps: several nodes at once, some for one weapon set
+    assert maxroll.allocation([1, {"add": [5, {"id": 6, "set": 2}]}, {"remove": [1]}]) == [(5, 0), (6, 2)]
 
 
 def test_mod_lines_take_the_rolled_values():
