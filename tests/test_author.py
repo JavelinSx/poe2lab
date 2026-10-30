@@ -130,3 +130,19 @@ def test_a_stage_keeps_its_bases_mods():
         except author.AuthorError:
             continue
         raise AssertionError(bad)
+
+
+def test_the_skills_canvas_is_checked():
+    from poe2lab import author as au
+    g = au.clean_block({"graph": {"nodes": {"sk:Shred": {"x": 10.4, "y": 5, "states": ["freeze"]}},
+                                  "edges": [{"from": "sk:Lunar Assault", "to": "sk:Shred", "kind": "applies",
+                                             "states": ["freeze"], "note": " морозит ", "per": 2}]}})["graph"]
+    assert g == {"nodes": {"sk:Shred": {"x": 10, "y": 5, "states": ["freeze"]}},
+                 "edges": [{"kind": "applies", "from": "sk:Lunar Assault", "to": "sk:Shred", "note": "морозит",
+                            "states": ["freeze"], "per": 2.0}]}
+    for bad in ({"edges": [{"from": "sk:A", "to": "sk:B", "kind": "nuke"}]},
+                {"nodes": {"gem:A": {"x": 0, "y": 0}}},
+                {"edges": [{"from": "sk:A", "to": "sk:B", "kind": "buff", "conds": ["bad var!"]}]}):
+        with pytest.raises(au.AuthorError):
+            au.clean_block({"graph": bad})
+    assert au.clean_block({"graph": {"nodes": {}, "edges": []}}) == {}

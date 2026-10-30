@@ -547,9 +547,14 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             cycles[i]["generatorId"] = g
     fed = {c["generatorId"]: c for c in cycles.values()}
 
-    def rate_of(s: dict, p: dict) -> float:
+    def rate_of(s: dict, p: dict, seen: frozenset = frozenset()) -> float:
         if p.get("mode") == "warcry":  # with each warcry, where there are corpses: a pack, not a lone boss
             return warcry_rate if len(dummies) > 1 else 0.0
+        if p.get("mode") == "trigger":  # set off by another skill (the canvas' arrow): its uses times "per"
+            src = p.get("by")
+            if src not in places or src in seen or s["id"] in seen:
+                return 0.0
+            return rate_of(by_id[src], places[src], seen | {s["id"]}) * float(p.get("per") or 1)
         if s["id"] in cycles:
             return cycles[s["id"]]["consumer"]
         if p.get("mode") == "generator":  # refilling a consumer's charges: its share of the cycle
@@ -608,8 +613,8 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             mods = mods + (f"{s['shattered']:g}% more Damage",)
         key = (s["id"], d.kind, tuple(sorted(states[d.id])), tuple(sorted(curses[d.id])), mods)
         if key not in cache:
-            cfg = {**(scenario.get("config") or {}), "enemyLevel": level, **KINDS[d.kind], **warcry_cfg,
-                   **{STATES[x]: True for x in states[d.id]}}
+            cfg = {**(scenario.get("config") or {}), **(places.get(":".join(s["id"].split(":")[:2]), {}).get("config") or {}),
+                   "enemyLevel": level, **KINDS[d.kind], **warcry_cfg, **{STATES[x]: True for x in states[d.id]}}
             off = [(c["group"], c["index"]) for c in curse_gems if c["id"] not in curses[d.id]]
             if s.get("statSet"):  # a crystal's explosion: the skill's own stat set for it
                 with engine.shown_stat_set(s["group"], s["name"], s["statSet"]):
@@ -980,6 +985,76 @@ def _preset(kind: str, n: int) -> list[dict]:
     for i in range(n):
         a, r = i * 2.39996, 0.6 * math.sqrt(i + 0.5) * 1.15
         out.append({"id": f"d{i + 1}", "x": round(9 + r * math.cos(a), 2), "y": round(r * math.sin(a), 2), "kind": kind})
+    return out
+
+
+GRAPH_BLOCK = "ct:skillgraph"  # the constructor's skills canvas among the author's blocks
+
+
+def _graph_skill(by_name: dict, group: str, skill: str | None, want_place: dict) -> dict | None:
+    """The active skill an arrow's end names: its own name, else the group's first active skill the dummy has a
+    place for (a damage skill), else its first one."""
+    actives = group[3:].split("+") if group.startswith("sk:") else [group]
+    if skill and skill in by_name:
+        return by_name[skill]
+    have = [by_name[a] for a in actives if a in by_name]
+    return next((x for x in have if x["id"] in want_place), have[0] if have else None)
+
+
+def apply_graph(scenario: dict, catalogue: list[dict], graph: dict | None) -> dict:
+    """The scenario with the author's skills canvas on it (the constructor's arrows and conditions), what each one
+    did listed under "graph":
+    - a group's states: what its skills put on the dummies in their area; its conds: PoB Configuration of its skills;
+    - "applies" A -> B: B's targets have A's states (B's area gets them);
+    - "charges" A -> B: B used in bursts on the charges A gains (charge_cycle);
+    - "triggers" A -> B: B goes off with each use of A ("per" times);
+    - "buff" A -> B: B's calculation with the conditions A brings (PoB's Configuration) and its states;
+    - "combo": a note, nothing to count."""
+    if not graph:
+        return scenario
+    by_name = {}
+    for c in catalogue:
+        by_name.setdefault(c["name"], c)
+    out = {**scenario, "skills": {k: dict(v) for k, v in (scenario.get("skills") or {}).items()}}
+    places, done = out["skills"], []
+
+    def add(place: dict, key: str, values):
+        place[key] = list(dict.fromkeys([*(place.get(key) or []), *values]))
+
+    def configure(place: dict, conds):
+        place["config"] = {**(place.get("config") or {}), **{c: True for c in conds}}
+
+    for gid, n in (graph.get("nodes") or {}).items():
+        for name in gid[3:].split("+"):
+            sk = by_name.get(name)
+            if not sk or sk["id"] not in places:
+                continue
+            if n.get("states"):
+                add(places[sk["id"]], "states", [x for x in n["states"] if x in STATES])
+            if n.get("conds"):
+                configure(places[sk["id"]], n["conds"])
+            if n.get("states") or n.get("conds"):
+                done.append({"kind": "node", "to": name, "states": n.get("states") or [], "conds": n.get("conds") or []})
+    for e in graph.get("edges") or []:
+        a = _graph_skill(by_name, e["from"], e.get("fromSkill"), places)
+        b = _graph_skill(by_name, e["to"], e.get("toSkill"), places)
+        if not a or not b or b["id"] not in places:
+            continue
+        pb, kind = places[b["id"]], e["kind"]
+        states = [x for x in e.get("states") or [] if x in STATES]
+        if kind in ("applies", "buff") and states:
+            add(pb, "states", states)
+        if e.get("conds"):
+            configure(pb, e["conds"])
+        if kind == "charges" and b.get("consumes"):
+            pb.update({"on": True, "mode": "charges", "generator": a["id"]})
+            if a["id"] in places:
+                places[a["id"]].update({"on": True, "mode": "generator"})
+        elif kind == "triggers":
+            pb.update({"on": True, "mode": "trigger", "by": a["id"], "per": float(e.get("per") or 1)})
+        done.append({"kind": kind, "from": a["name"], "to": b["name"], "states": states, "conds": e.get("conds") or [],
+                     "note": e.get("note") or ""})
+    out["graph"] = done
     return out
 
 

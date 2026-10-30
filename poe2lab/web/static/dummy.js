@@ -331,6 +331,11 @@ function dmResult() {
         s.crystals ? h("div", { class: "small" }, t("dmCrystalStats", s.crystals.perUse, fmt(s.crystals.broken, 1), s.crystals.alive)) : null,
         s.critShare !== undefined ? h("div", { class: "small" }, t("dmCritShare", Math.round(s.critShare * 100), t("dmCharge_" + s.critCharge))) : null,
         s.cycle ? h("div", { class: "small" }, t("dmCycle", s.cycle.refill, fmt(s.cycle.gain, 1), fmt(s.cycle.burst), fmt(s.cycle.time, 2))) : null)))),
+    // what the constructor's canvas put on the layout (its arrows and conditions)
+    (r.graph || []).length ? h("div", { class: "small" }, h("b", {}, "🔗 ", t("dmGraph")), h("ul", { class: "dm-graph" }, r.graph.map((g) =>
+      h("li", {}, t("dmGraphRow", g.kind === "node" ? t("cgNodeTitle", "").replace(/:\s*$/, "") : t("cgKind_" + g.kind), g.from ? trName(g.from) : "", trName(g.to)),
+        [...g.states, ...g.conds].length ? h("span", { class: "muted" }, " — ", [...g.states, ...g.conds].map(cgCondName).join(", ")) : null,
+        g.note ? h("span", { class: "muted" }, ` («${g.note}»)`) : null)))) : null,
     (DM.mix || []).length ? h("div", { class: "action" }, t("mixNote", DM.mix.map((m) => `${trName(m.name)} ${Math.round(m.share * 100)}%`).join(", "))) : null,
     h("div", { class: "hint" }, t("dmHonest")));
 }

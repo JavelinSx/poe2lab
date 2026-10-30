@@ -234,3 +234,27 @@ def test_a_weapon_that_spends_a_charge_to_crit_and_a_block_that_grants_one_are_r
     assert dummy._GAIN_ON_BLOCK.search("igneous_shield_gain_endurance_charge_on_block = 1").group(1) == "endurance"
     assert dummy._IMBUES.search("Fully imbues Shield in 8 seconds").group(1) == "8"
     assert dummy._SHATTERED.match("140% more Damage if destroyed by your Skills").group(1) == "140"
+
+
+def test_the_constructor_s_canvas_goes_on_the_dummy():
+    cat = [{"id": "1:1", "name": "Lunar Assault", "consumes": None}, {"id": "2:1", "name": "Shred", "consumes": None},
+           {"id": "2:2", "name": "Ice Fragments", "consumes": None}, {"id": "3:1", "name": "Ice Strike", "consumes": None},
+           {"id": "4:1", "name": "Flicker Strike", "consumes": "Power"}, {"id": "5:1", "name": "Herald", "consumes": None}]
+    places = {i: {"on": True, "mode": "spam", "states": []} for i in ("1:1", "2:1", "2:2", "3:1", "4:1")}
+    graph = {"nodes": {"sk:Ice Strike": {"x": 0, "y": 0, "states": ["shock"], "conds": ["conditionOnslaught"]}},
+             "edges": [{"from": "sk:Lunar Assault", "to": "sk:Shred+Ice Fragments", "kind": "applies", "states": ["freeze"]},
+                       {"from": "sk:Ice Strike", "to": "sk:Flicker Strike", "kind": "charges"},
+                       {"from": "sk:Shred+Ice Fragments", "to": "sk:Herald", "kind": "combo"},
+                       {"from": "sk:Ice Strike", "to": "sk:Shred+Ice Fragments", "toSkill": "Ice Fragments",
+                        "kind": "triggers", "per": 2},
+                       {"from": "sk:Herald", "to": "sk:Lunar Assault", "kind": "buff", "conds": ["conditionUsedWarcryRecently"]}]}
+    out = dummy.apply_graph({"skills": places}, cat, graph)
+    sk = out["skills"]
+    assert sk["2:1"]["states"] == ["freeze"]  # the group's first skill the dummy has a place for
+    assert sk["3:1"]["states"] == ["shock"] and sk["3:1"]["config"] == {"conditionOnslaught": True}
+    assert sk["4:1"]["mode"] == "charges" and sk["4:1"]["generator"] == "3:1" and sk["3:1"]["mode"] == "generator"
+    assert sk["2:2"] == {"on": True, "mode": "trigger", "states": [], "by": "3:1", "per": 2.0}
+    assert sk["1:1"]["config"] == {"conditionUsedWarcryRecently": True}
+    assert places["2:1"]["states"] == []  # the scenario given is left as it was
+    assert [g["kind"] for g in out["graph"]] == ["node", "applies", "charges", "triggers", "buff"]  # the combo's target has no place
+    assert dummy.apply_graph({"skills": {}}, cat, None) == {"skills": {}}

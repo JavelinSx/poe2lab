@@ -22,6 +22,15 @@ MAX_LINK_GEMS = 7  # an active gem and its supports
 MAX_BASE_MODS = 6  # a base's mods the author picks: 3 prefixes and 3 suffixes
 MOD_ID = re.compile(r"^[\w .,'\-]{1,80}$")  # PoB's mod ids ("IncreasedLife3", "FireResist1")
 MAX_LIST = 40
+# the skills' canvas (the constructor's Skills section): where each link group stands, the arrows between them
+# (what one does for another, a short note, the conditions it brings) and each group's own conditions - what the
+# dummy reads (poe2lab.analysis.dummy.apply_graph)
+GRAPH_KINDS = ("applies", "charges", "triggers", "buff", "combo")
+MAX_GRAPH_NODES = 40
+MAX_GRAPH_EDGES = 60
+MAX_EDGE_NOTE = 300
+COND = re.compile(r"^[A-Za-z][\w:]{1,60}$")  # a dummy state ("freeze") or a PoB Configuration var ("conditionOnslaught")
+NAME = re.compile(r"^[^\n\[\]]{1,160}$")
 MAX_BLOCKS = 800
 # what a search shows first when nothing tells the kinds apart: skills before supports before items...
 ORDER = {k: i for i, k in enumerate(KINDS)}
@@ -191,7 +200,73 @@ def clean_block(block: dict) -> dict:
                 clean_mods[tok] = list(dict.fromkeys(ids))
         if clean_mods:
             out["mods"] = clean_mods
+    graph = block.get("graph")
+    if graph is not None:
+        clean_graph = _clean_graph(graph)
+        if clean_graph:
+            out["graph"] = clean_graph
     return out
+
+
+def _conds(value, what: str) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > 12 or not all(isinstance(c, str) and COND.match(c) for c in value):
+        raise AuthorError(f"{what}: не условие")
+    return list(dict.fromkeys(value))
+
+
+def _clean_graph(graph) -> dict:
+    """The skills' canvas checked: nodes {group id: {x, y, states, conds}}, edges [{from, to, kind, note, states,
+    conds, per}] - a group id is "sk:" and its active skills; "from"/"to" name a group, "fromSkill"/"toSkill" one
+    of its active skills (none: its first)."""
+    if not isinstance(graph, dict):
+        raise AuthorError("канвас — не объект")
+    nodes, edges = graph.get("nodes") or {}, graph.get("edges") or []
+    if not isinstance(nodes, dict) or len(nodes) > MAX_GRAPH_NODES:
+        raise AuthorError(f"на канвасе — не больше {MAX_GRAPH_NODES} связок")
+    if not isinstance(edges, list) or len(edges) > MAX_GRAPH_EDGES:
+        raise AuthorError(f"стрелок — не больше {MAX_GRAPH_EDGES}")
+    out_nodes = {}
+    for gid, n in nodes.items():
+        if not isinstance(gid, str) or not gid.startswith("sk:") or not NAME.match(gid) or not isinstance(n, dict):
+            raise AuthorError(f"не связка: {gid!r}")
+        x, y = n.get("x", 0), n.get("y", 0)
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and -5000 <= v <= 5000 for v in (x, y)):
+            raise AuthorError("место на канвасе — число")
+        row = {"x": round(float(x)), "y": round(float(y))}
+        for key in ("states", "conds"):
+            if (v := _conds(n.get(key), "условие связки")):
+                row[key] = v
+        out_nodes[gid] = row
+    out_edges = []
+    for e in edges:
+        if not isinstance(e, dict) or e.get("kind") not in GRAPH_KINDS:
+            raise AuthorError("стрелка без вида")
+        row = {"kind": e["kind"]}
+        for key in ("from", "to", "fromSkill", "toSkill"):
+            v = e.get(key)
+            if v is None and key in ("fromSkill", "toSkill"):
+                continue
+            if not isinstance(v, str) or not NAME.match(v):
+                raise AuthorError("стрелка — не между связками")
+            row[key] = v
+        note = e.get("note")
+        if note is not None:
+            if not isinstance(note, str) or len(note) > MAX_EDGE_NOTE:
+                raise AuthorError(f"описание стрелки — до {MAX_EDGE_NOTE} знаков")
+            if note.strip():
+                row["note"] = note.strip()
+        for key in ("states", "conds"):
+            if (v := _conds(e.get(key), "условие стрелки")):
+                row[key] = v
+        per = e.get("per")
+        if per is not None:
+            if not isinstance(per, (int, float)) or isinstance(per, bool) or not 0 < per <= 100:
+                raise AuthorError("сколько раз — от 0 до 100")
+            row["per"] = float(per)
+        out_edges.append(row)
+    return {"nodes": out_nodes, "edges": out_edges} if out_nodes or out_edges else {}
 
 
 def set_block(doc: dict | None, block_id: str, block: dict) -> dict:

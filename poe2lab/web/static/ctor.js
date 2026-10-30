@@ -192,7 +192,7 @@ const CT_DRAW = {
       h("div", { class: "section-title" }, t("ctAbout")), h("div", { class: "hint" }, t("ctAboutHint")),
       auEditor(auBlock("ov:about").text || "", (v) => auSave("ov:about", { text: v }), t("auAboutPh")));
   },
-  skills: (d) => [h("div", { class: "card stack" }, h("b", {}, "🔗 ", t("skLinks")), h("div", { class: "hint" }, t("ctLinksHint")),
+  skills: (d) => [ctSkillGraph(d), h("div", { class: "card stack" }, h("b", {}, "🔗 ", t("skLinks")), h("div", { class: "hint" }, t("ctLinksHint")),
     auEditor(auBlock("sk:links").text || "", (v) => auSave("sk:links", { text: v }), t("ctLinksPh"))), ...d.skills.map((g) => {
     const name = g.actives.map((x) => trName(x)).join(" + ");
     const gems = g.gems.map((x) => h("span", { class: "ct-gem" + (x.support ? " sup" : "") + (x.enabled ? "" : " off") },

@@ -3282,6 +3282,7 @@ class AuthorBlock(BaseModel):
     links: list[list[str]] | None = None  # a levelling stage's skill links
     level: int | None = None  # a level the author sets (the build's start)
     mods: dict[str, list[str]] | None = None  # a stage's bases -> the mods the author picked for them
+    graph: dict | None = None  # the skills' canvas: groups' places, arrows, conditions (the dummy reads it)
 
 
 @app.put("/api/author/block")
@@ -3294,7 +3295,8 @@ def author_set(req: AuthorBlock, build: str | None = None):
         try:
             raw["author"] = author.set_block(raw.get("author"), req.id,
                                              {"text": req.text, "tip": req.tip, "label": req.label, "list": req.items,
-                                              "links": req.links, "level": req.level, "mods": req.mods})
+                                              "links": req.links, "level": req.level, "mods": req.mods,
+                                              "graph": req.graph})
         except author.AuthorError as err:
             raise HTTPException(400, str(err))
         journal.write_atomic(path, json.dumps(raw, ensure_ascii=False, indent=2))
@@ -3855,6 +3857,20 @@ def _dummy_scenario() -> dict | None:
         return None
 
 
+def _skill_graph() -> dict | None:
+    """The author's skills canvas of the open build (the constructor's arrows and conditions): what the dummy reads."""
+    path = _profile_path()
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except (OSError, ValueError):
+        return None
+    return (((raw.get("author") or {}).get("blocks") or {}).get(dummy.GRAPH_BLOCK) or {}).get("graph")
+
+
+def _with_graph(scenario: dict, catalogue: list[dict]) -> dict:
+    return dummy.apply_graph(scenario, catalogue, _skill_graph())
+
+
 def _dummy_catalogue() -> list[dict]:
     return session.cached("dummy-skills", lambda: dummy.skills(session.engine, _game_texts("ru")))
 
@@ -3877,7 +3893,8 @@ def _first_damage_mix():
     def compute():
         with dummy.keep_main(session.engine):
             catalogue = dummy.skills(session.engine, _game_texts("ru"))
-            scenario = (_dummy_scenario() or dummy.default_scenario(catalogue)) | {"config": session.profile.config()}
+            scenario = _with_graph(_dummy_scenario() or dummy.default_scenario(catalogue), catalogue) | {
+                "config": session.profile.config()}
             try:
                 result = dummy.calc(session.engine, scenario, catalogue)
             except Exception as err:  # noqa: BLE001 - without it the main skill's damage is every number's, as before
@@ -3898,8 +3915,9 @@ def dummy_skills(build: str | None = None):
         with dummy.keep_main(session.engine):
             catalogue = _dummy_catalogue()
             saved = _dummy_scenario()
+            default = _with_graph(dummy.default_scenario(catalogue), catalogue)
             return _json({"skills": catalogue, "kinds": list(dummy.KINDS), "states": list(dummy.STATES),
-                          "scenario": saved, "defaultScenario": dummy.default_scenario(catalogue),
+                          "scenario": saved, "defaultScenario": default, "graph": default.get("graph") or [],
                           "mirrorSpread": dummy.MIRROR_SPREAD,
                           "mix": session.bp.damage_mix})
 
@@ -3919,7 +3937,9 @@ def dummy_calc(req: DummyScenario, build: str | None = None):
         with dummy.keep_main(session.engine):
             catalogue = _dummy_catalogue()
             # the enemy the build is counted against (its Rage, its map) under the dummy's own settings
-            result = dummy.calc(session.engine, req.scenario | {"config": session.profile.config()}, catalogue)
+            # the author's canvas on it (its arrows and conditions), then the enemy's config
+            scenario = _with_graph(req.scenario, catalogue)
+            result = dummy.calc(session.engine, scenario | {"config": session.profile.config()}, catalogue)
             mix = dummy.mix_of(session.engine, catalogue, result, session.profile.config())
         _dummy_path().write_text(json.dumps(req.scenario, ensure_ascii=False), encoding="utf-8")
         changed = bool(mix) and dummy.mix_changed(session.bp.damage_mix, mix)
@@ -3927,7 +3947,7 @@ def dummy_calc(req: DummyScenario, build: str | None = None):
             _set_damage_mix(mix)
             session.cache.clear()  # every damage number moves with it
             session.assistant = session.toolbox = None
-        return _json(result | {"mix": session.bp.damage_mix, "mixChanged": changed})
+        return _json(result | {"mix": session.bp.damage_mix, "mixChanged": changed, "graph": scenario.get("graph") or []})
 
 
 class DummyCheck(BaseModel):
@@ -3949,7 +3969,7 @@ def dummy_check(req: DummyCheck, build: str | None = None):
         bad = [line for c in req.candidates for line in c.get("mods") or [] if not session.engine.can_parse_mod(line)]
         if bad:
             raise HTTPException(400, f"PoB не понимает строку: {bad[0]!r}")
-        scenario = scenario | {"config": session.profile.config()}
+        scenario = _with_graph(scenario, _dummy_catalogue()) | {"config": session.profile.config()}
         return _json(dummy.check_on_dummy(session.engine, scenario, req.candidates, _game_texts("ru")))
 
 
