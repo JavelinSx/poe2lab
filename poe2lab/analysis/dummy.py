@@ -39,6 +39,14 @@ STATES = {"shock": "conditionEnemyShocked", "freeze": "conditionEnemyFrozen", "c
 # a target hit (an estimate: the game does not say it); the triggers a unique grants go off at their event's rate
 STATE_WINDOW = 4.0
 SPLASH_RADIUS = 1.5
+# Where the character stands: by hand (scenario "char"), or - its main skill hitting in melee - beside its target,
+# STAND_OFF metres before it; else at 0,0. From there PoB's distance to each dummy (enemyDistance: the Presence, close
+# range, the accuracy over distance) and being Surrounded (enough dummies within its radius) count. Close range is
+# CLOSE_RANGE metres (an estimate: the game does not say it); the distance is counted in whole metres (PoB once per
+# metre), up to FAR.
+STAND_OFF = 1.0
+CLOSE_RANGE = 2.0
+FAR = 15
 # what a skill puts on what it hits, read from PoB: an ailment its hits all but always inflict (its chance, %); what
 # the build can do at all (PoB's flags: breaking armour, exposures) - the default states of its area on the dummy
 APPLIES_CHANCE = 50
@@ -326,6 +334,9 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
     parsed: dict[str, bool] = {}
     can_parse = lambda line: parsed.setdefault(line, engine.can_parse_mod(line))  # noqa: E731
     shown = 2 if engine.second_weapon_set() else 1
+    surround_min = max(1, int(engine._json("""
+local env = build.calcsTab.mainEnv
+return _poe2lab_json(env and env.player.modDB:Sum("BASE", nil, "SurroundedMinimum") or 5)""") or 5))
     build_applies = [k for k, flag in APPLY_FLAGS.items() if _flag(engine, flag)]
     corpses = warcry_corpses(engine, items)
     for g in groups:
@@ -379,6 +390,7 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
                 "critCharge": next((m.group(1).title() for n in beyond["notCounted"] if n.get("item") and "Attack" in types
                                     and (m := _CRIT_BY_CHARGE.match(n["text"]))), None),
                 "crit": _num(o, "CritChance"), "str": _num(o, "Str"), "presence": _num(o, "PresenceRadiusMetres"),
+                "surround": _num(o, "SurroundedRadius") / 10, "surroundMin": surround_min,
                 "gearRules": [r for r in gear_rules if r["kind"] in ("state", "trigger", "charges", "repeat", "presence")],
             })
             _gear_effects(out[-1], types)
@@ -399,6 +411,27 @@ def skills(engine, statdesc_dir=None, mods: tuple = ()) -> list[dict]:
                 out[-1]["copies"] = int(round(_num(o, "ProjectileCount"))) or MIRROR_COPIES
                 out[-1]["limit"] = int(_gem_stat(engine, g, a["name"], "base_mirror_of_refraction_limit")) or MIRROR_LIMIT
     return out
+
+
+def char_position(scenario: dict, places: dict, by_id: dict) -> tuple[float, float, bool]:
+    """(x, y, auto): the player's spot, else beside the main melee skill's target, else 0,0."""
+    own = scenario.get("char")
+    if isinstance(own, dict) and "x" in own and "y" in own:
+        return float(own["x"]), float(own["y"]), False
+    # the skill used most: spammed (by its share), or one used in bursts on charges
+    spam = [(i, p if p.get("mode") != "charges" else {**p, "share": 100}) for i, p in places.items()
+            if (p.get("mode", "spam") == "spam" and float(p.get("share", 100) or 0) > 0 or p.get("mode") == "charges")
+            and by_id[i]["kind"] == "damage"]
+    if not spam:
+        return 0.0, 0.0, True
+    i, p = max(spam, key=lambda ip: float(ip[1].get("share", 100) or 0))
+    if "Melee" not in by_id[i]["types"]:
+        return 0.0, 0.0, True
+    tx, ty = float(p.get("x", 0)), float(p.get("y", 0))
+    d = math.hypot(tx, ty)
+    if d <= STAND_OFF:
+        return 0.0, 0.0, True
+    return tx - tx / d * STAND_OFF, ty - ty / d * STAND_OFF, True
 
 
 def _gear_effects(s: dict, types: set):
@@ -672,6 +705,14 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             if _dist(d.x, d.y, cx, cy) <= r + d.r:
                 curses[d.id].add(s["id"])
 
+    # where the character stands, how far each dummy is from it, and whether enough of them surround it
+    cx, cy, auto = char_position(scenario, places, by_id)
+    far = {d.id: min(FAR, round(max(0.0, _dist(d.x, d.y, cx, cy) - d.r))) for d in dummies}
+    far[CRYSTAL.id] = 0
+    some = next(iter(catalogue), {})
+    around = sum(1 for d in dummies if _dist(d.x, d.y, cx, cy) <= (some.get("surround") or 3.0) + d.r)
+    surrounded = around >= (some.get("surroundMin") or 5)
+
     # PoB once per skill and dummy state (dummies alike share it)
     cache: dict[tuple, dict] = {}
 
@@ -682,14 +723,17 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     def damage(s: dict, d: Dummy, mods: tuple = ()) -> tuple[float, float]:
         # a unique's line for the enemies in the Presence: the dummies within it
         near = [r["mod"] for r in s.get("gearRules") or [] if r["kind"] == "presence"]
-        if near and _dist(d.x, d.y, 0, 0) <= (s.get("presence") or 0) + d.r:
+        if near and _dist(d.x, d.y, cx, cy) <= (s.get("presence") or 0) + d.r:
             mods = mods + tuple(near)
         if s.get("shattered") and shatters:
             mods = mods + (f"{s['shattered']:g}% more Damage",)
-        key = (s["id"], d.kind, tuple(sorted(states[d.id])), tuple(sorted(curses[d.id])), mods)
+        dist = far.get(d.id, 0)
+        key = (s["id"], d.kind, tuple(sorted(states[d.id])), tuple(sorted(curses[d.id])), mods, dist)
         if key not in cache:
             cfg = {**(scenario.get("config") or {}), **(places.get(":".join(s["id"].split(":")[:2]), {}).get("config") or {}),
-                   "enemyLevel": level, **KINDS[d.kind], **warcry_cfg, **{STATES[x]: True for x in states[d.id]}}
+                   "enemyLevel": level, **KINDS[d.kind], **warcry_cfg, **{STATES[x]: True for x in states[d.id]},
+                   "enemyDistance": dist * 10, **({"conditionAtCloseRange": True} if dist <= CLOSE_RANGE else {}),
+                   **({"conditionSurrounded": True} if surrounded else {})}
             off = [(c["group"], c["index"]) for c in curse_gems if c["id"] not in curses[d.id]]
             if s.get("statSet"):  # a crystal's explosion: the skill's own stat set for it
                 with engine.shown_stat_set(s["group"], s["name"], s["statSet"]):
@@ -807,7 +851,8 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     for row in rows:
         if row["id"] in gear_states:
             row["gearStates"] = sorted(gear_states[row["id"]])
-    return {"total": round(sum(per_dummy.values())), "skills": rows, "crystalSpots": crystal_spots_shown,
+    return {"total": round(sum(per_dummy.values())), "skills": rows,
+            "char": {"x": round(cx, 2), "y": round(cy, 2), "auto": auto}, "surrounded": surrounded, "around": around, "crystalSpots": crystal_spots_shown,
             "dummies": [{"id": d.id, "kind": d.kind, "dps": round(per_dummy[d.id]), "states": sorted(states[d.id]),
                          "curses": sorted(curses[d.id])} for d in dummies],
             "best": round(max(per_dummy.values(), default=0)),

@@ -84,6 +84,9 @@ async function dmCalc() {
   } catch (e) { DM.res = { error: e.message }; }
   const box = document.querySelector(".dm-result");
   if (box) box.replaceWith(dmResult());
+  // the field anew: where the count stood the character, whether it is surrounded
+  const field = document.querySelector(".dm-field-card");
+  if (field && DM.redraw) field.replaceWith(dmField(DM.redraw));
   dmDrawCrystals();
   document.querySelectorAll(".dm-dummy").forEach((el) => {
     const d = DM.res && DM.res.dummies ? DM.res.dummies.find((x) => x.id === el.dataset.id) : null;
@@ -209,8 +212,17 @@ function dmField(draw) {
     drag(c, () => d, (x, y) => { d.x = x; d.y = y; });
     svg.append(c);
   });
-  svg.append(el("circle", { cx: X(0), cy: Y(0), r: 8, class: "dm-player" }, el("title", {}, t("dmYou"))));
-  return h("div", { class: "card dm-field-card" }, svg, h("div", { class: "hint" }, t("dmFieldHint")));
+  // the character: where the player put it, else where the count stood it (beside the melee target); dragged - by hand
+  const at = sc.char || (DM.res && DM.res.char) || { x: 0, y: 0 };
+  const me = el("circle", { cx: X(at.x), cy: Y(at.y), r: 8, class: "dm-player" + (sc.char ? "" : " auto") }, el("title", {}, t(sc.char ? "dmYou" : "dmYouAuto")));
+  drag(me, () => (sc.char = sc.char || { x: at.x, y: at.y }), (x, y) => { sc.char = { x, y }; });
+  svg.append(me);
+  const r = DM.res;
+  return h("div", { class: "card dm-field-card" }, svg,
+    h("div", { class: "row small" }, h("span", { class: "muted" }, t(sc.char ? "dmCharHand" : "dmCharAuto")),
+      sc.char ? h("button", { class: "ghost small", onclick: () => { delete sc.char; dmChanged(); } }, t("dmCharToAuto")) : null,
+      r && r.surrounded !== undefined ? h("span", { class: "chip small" + (r.surrounded ? " ok" : "") }, t(r.surrounded ? "dmSurrounded" : "dmNotSurrounded", r.around)) : null),
+    h("div", { class: "hint" }, t("dmFieldHint")));
 }
 
 // a projectile skill flown tick by tick: its speed and range (PoB knows only the speed's modifier), the crit chance

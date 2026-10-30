@@ -258,3 +258,14 @@ def test_the_constructor_s_canvas_goes_on_the_dummy():
     assert places["2:1"]["states"] == []  # the scenario given is left as it was
     assert [g["kind"] for g in out["graph"]] == ["node", "applies", "charges", "triggers", "buff"]  # the combo's target has no place
     assert dummy.apply_graph({"skills": {}}, cat, None) == {"skills": {}}
+
+
+def test_the_character_stands_beside_its_melee_target():
+    by_id = {"1:1": {"kind": "damage", "types": ["Attack", "Melee"]}, "2:1": {"kind": "damage", "types": ["Spell"]}}
+    melee = {"1:1": {"mode": "spam", "share": 100, "x": 9, "y": 0}, "2:1": {"mode": "spam", "share": 0, "x": 9, "y": 0}}
+    assert dummy.char_position({}, melee, by_id) == (8.0, 0.0, True)
+    spells = {"1:1": {"mode": "spam", "share": 0, "x": 9, "y": 0}, "2:1": {"mode": "spam", "share": 100, "x": 9, "y": 0}}
+    assert dummy.char_position({}, spells, by_id) == (0.0, 0.0, True)
+    assert dummy.char_position({"char": {"x": 3, "y": 1}}, melee, by_id) == (3.0, 1.0, False)  # the player's spot
+    bursts = {"1:1": {"mode": "charges", "x": 0, "y": 6}}
+    assert dummy.char_position({}, bursts, by_id) == (0.0, 5.0, True)
