@@ -668,6 +668,12 @@ local g = build.skillsTab.socketGroupList[{int(group)}]
 local key, out = "{int(group)}:" .. {lua_string(name)}, _poe2lab_array({{}})
 for _, gem in ipairs(g and g.gemList or {{}}) do
   local ge = gem.gemData and gem.gemData.grantedEffect
+  if ge and ge.name == "Load " .. {lua_string(name)} then
+    for _, active in ipairs(g.displaySkillList or {{}}) do
+      local effect = active.activeEffect.grantedEffect
+      if effect.name == {lua_string(name)} then ge = effect break end
+    end
+  end
   if ge and ge.name == {lua_string(name)} then
     for i, set in ipairs(ge.statSets or {{}}) do out[#out + 1] = {{ index = i, label = set.label or "" }} end
     local index = {'nil' if index is None else int(index)}
@@ -825,7 +831,10 @@ return _poe2lab_numbers(build.calcsTab.mainOutput)""")
         kept_main puts things back."""
         self._mix = entries or None
         if not entries:
+            had_mix = self._lua("return _poe2lab_mix and 1 or 0")
             self._lua("_poe2lab_mix = nil")
+            if str(had_mix) == "1":
+                self.recalc()
             return
         rows = ", ".join(f"{{ g = {int(e['group'])}, a = {int(e['index'])}, c = {float(e['coef'])!r} }}" for e in entries)
         self._lua(f"_poe2lab_mix = {{ on = true, list = {{ {rows} }} }}")
@@ -1985,7 +1994,7 @@ for gi, g in ipairs(build.skillsTab.socketGroupList) do
   local actives = arr({})
   for _, a in ipairs(g.displaySkillList or {}) do
     actives[#actives + 1] = { name = a.activeEffect.grantedEffect.name, types = types(a.skillTypes),
-      effectId = a.activeEffect.grantedEffect.id }
+      description = a.activeEffect.grantedEffect.description or "", effectId = a.activeEffect.grantedEffect.id }
   end
   local gems = arr({})
   for i, gem in ipairs(g.gemList) do

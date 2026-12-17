@@ -1911,3 +1911,16 @@ div.eg-q-mod { user-select: none; }
 .sc-type { padding: 10px 12px; background: var(--panel-2); border-radius: 8px; line-height: 1.5; }
 .sc-type > b { color: var(--gold); }
 .sc-card .sc-row { border-bottom: 1px solid var(--line); padding: 7px 0; }
+
+.cg-edge.inferred { stroke-dasharray: 6 4; }
+.cg-edge.broken { stroke: #f36969; }
+.cg-node.broken, .cg-label.broken { border-color: #f36969; }
+.cg-head .cg-skill { cursor: pointer; }
+.cg-analysis .stack { gap: 7px; }
+
+.dm-events {display:flex;flex-wrap:wrap;gap:4px;max-height:210px;overflow:auto;padding:6px}
+
+.dm-picker { padding:10px 12px; background:#211e19; border:1px solid #876633; border-radius:8px; }
+.dm-picker select { flex:1 1 200px; min-width:0; max-width:100%; }
+.dm-picker strong { color:var(--gold); font-size:17px; }
+.dm-picker .muted { margin-top:6px; }

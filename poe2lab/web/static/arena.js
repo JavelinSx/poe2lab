@@ -2,7 +2,7 @@
 const dmText = (ru, en) => LANG === "ru" ? ru : en;
 const dmBtn = (label, onclick) => h("button", { class: "ghost small", onclick }, label);
 function dmArena(svg, W, H, k, at, skills) {
-  const { X, Y, el } = DM.fieldMap, r = DM.res, sc = DM.sc, tr = dmText;
+  const { X, Y, el } = DM.fieldMap, r = dmDpsView(), sc = DM.sc, tr = dmText;
   const cam = DM.camera ||= { x: 0, y: 0, z: 1 };
   const view = () => svg.setAttribute("viewBox", [cam.x, cam.y, W / cam.z, H / cam.z].join(" "));
   const zoom = (factor, x = .5, y = .5) => {
@@ -41,7 +41,7 @@ function dmArena(svg, W, H, k, at, skills) {
     if (!d || !p) return;
     const pos = fmt(Math.hypot(p.x - at.x, p.y - at.y), 1);
     const lines = r.skills.filter(s => s.dummies[id]).map(s => trName(s.name) + " " + fmt(s.dummies[id]));
-    info.replaceChildren(h("b", {}, t("dmKind_" + p.kind) + " · " + pos + tr(" м"," m") + " · " + fmt(d.dps) + " DPS · " + fmt(d.hitsPerSecond,1) + tr(" поп./с"," hits/s")),
+    info.replaceChildren(h("b", {}, t("dmKind_" + p.kind) + " · " + pos + tr(" м"," m") + " · " + fmt(d.dps) + " DPS · " + fmt(d.hitsPerSecond,1) + tr(" поп./с за всю ротацию"," hits/s across rotation")),
       h("div", {}, [...d.states.map(x => t("dmSt_" + x)), ...d.curses.map(x => trName(DM.cat.find(s => s.id === x)?.name || x)), ...lines].join(" · ")));
   };
   const label = (x, y, text, size = 10) => el("text", { x, y, "font-size": size, "text-anchor":"middle" }, text);
@@ -54,7 +54,7 @@ function dmArena(svg, W, H, k, at, skills) {
     legend.textContent = [tr("Цвет цели · тип противника","Target colour · enemy type"),
       tr("Урон по цели · максимум ","Damage per target · peak ") + fmt(r?.best || 0),
       tr("Бирюзовый · есть урон   /   Серый · нет","Teal · damaged   /   Grey · untouched"),
-      tr("Число источников урона","Damage source count"),tr("Число состояний и проклятий","States and curses"),tr("Попадания в секунду","Hits per second")][mode];
+      tr("Число источников урона","Damage source count"),tr("Число состояний и проклятий","States and curses"),tr("Попадания в секунду · все умения","Hits per second · all skills")][mode];
     svg.querySelectorAll(".dm-dummy").forEach(node => {
       const id = node.dataset.id, p = targets.get(id), d = rows.find(v => v.id === id);
       if (!p) return;
@@ -70,7 +70,7 @@ function dmArena(svg, W, H, k, at, skills) {
       else if (p.kind !== "normal") marks.append(el("path", { d:"M-7 -4L-4 4H4L7 -4L3 0L0 -6L-3 0Z", transform:"translate("+x+" "+y+")", fill:"#ffefbb" }));
       else marks.append(el("circle", {cx:x,cy:y,r:2.5,fill:color}));
     });
-    const focus = skills.find(s=>sc.skills[s.id]?.on && s.kind==="damage");
+    const focus = dmDpsSkill() || skills.find(s=>sc.skills[s.id]?.on && s.kind==="damage");
     const aim = focus && sc.skills[focus.id];
     const angle = aim ? 90 + Math.atan2(aim.y-at.y,aim.x-at.x)*180/Math.PI : 90;
     marks.append(el("path", {d:"M0 -12L9 9L0 5L-9 9Z",fill:"#fff2c4",stroke:"#422711", transform:"translate("+X(at.x)+" "+Y(at.y)+") rotate("+angle+")"}));
@@ -85,15 +85,40 @@ function dmArena(svg, W, H, k, at, skills) {
     dmBtn("−",()=>zoom(1/1.3)), dmBtn("+",()=>zoom(1.3)),
     dmBtn("1:1",()=>{Object.assign(cam,{x:0,y:0,z:1}); view();}));
   const ready = !!r?.replay && rows.length > 0;
-  return h("div",{class:"dm-arena"},controls, legend, svg,
-    ready ? h("div",{class:"dm-tools dm-summary"},h("b",{},fmt(r.total)+" DPS"),
+  return h("div",{class:"dm-arena"},dmDpsPicker(r), controls, legend, svg,
+    ready ? h("div",{class:"dm-tools dm-summary"},h("b",{},(dmDpsSkill() ? dmEffectName(dmDpsSkill())+" · " : "")+fmt(r.total)+" DPS"),
       h("span",{},tr("С уроном ","Damaged ")+count+"/"+rows.length), h("span",{},tr("Пик на цели ","Peak target ")+fmt(r.best))) : null,
-    info, ready ? dmPlayback(svg,fx,targets,skills,k,r) : null,
-    ready ? dmCompare(r,sc,at) : null);
+    info,
+    ready ? dmPlayback(svg,fx,targets,skills,k,r) : null,
+    ready && dmDpsSkill() ? h("b",{},tr("Сравнение · все умения","Comparison · all skills")) : null,
+    ready ? dmCompare(DM.res,sc,at) : null);
 }
 function dmPlayback(svg,fx,targets,skills,k,r) {
   const { X,Y,el } = DM.fieldMap, tr = dmText;
-  const { frames,bins,tick,warmup,baseline,sampled } = r.replay;
+  const raw = DM.res, focus = dmDpsSkill();
+  const { frames,tick,warmup,sampled } = r.replay;
+  const {bins,baseline} = focus ? r.replay.series?.[focus.id] ||
+    {bins:r.replay.bins.map(()=>r.total),baseline:r.total} : r.replay;
+  const events = (r.replay.events || []).filter(e=>!focus || e[1]===focus.id);
+  const reasons = {mana:tr("Не хватает маны","Insufficient mana"),charges:tr("Ожидание зарядов","Waiting for charges"),
+    recovery:tr("Откат или заданный интервал","Cooldown or configured interval"), reload:tr("Перезарядка","Reload")};
+  const notes = [];
+  for (const [id,wait] of Object.entries(r.replay.waits || {})) {
+    if (focus && focus.id !== id) continue;
+    const skill = DM.cat.find(s=>s.id===id);
+    const parts = Object.entries(wait).map(([key,v])=>reasons[key]+" "+fmt(v,2)+" s");
+    const casts = events.filter(e=>e[1]===id && e[2]==="cast").length;
+    if (skill?.detonationSet && casts && DM.sc.skills[id]?.detonate!==false) {
+      const blasts = events.filter(e=>e[1]===id && e[2]==="detonate").length;
+      if (blasts<casts) parts.push(tr("Без детонации до конца расчёта","Undetonated at end")+" "+(casts-blasts)+"/"+casts);
+    }
+    if(parts.length) notes.push(h("div",{},h("b",{},skill ? dmEffectName(skill) : id)," · ",parts.join(" · ")));
+  }
+  for(const s of DM.cat) {
+    if((!focus || focus.id===s.id) && s.triggered && dmIncluded(s) && DM.sc.skills[s.id]?.on &&
+        !r.skills.some(x=>x.id===s.id && x.uses>0))
+      notes.push(h("div",{class:"neg"},dmEffectName(s),tr(" · Нет срабатываний. Проверьте источник и частоту триггера."," · No activations. Check trigger source and rate.")));
+  }
   const colors = new Map(skills.map((s,i)=>[s.id,DM_SKILL_COLORS[i%DM_SKILL_COLORS.length]]));
   const readout = h("b"), detail = h("span");
   let time=0, rate=1, running=false, last=0, handle, numbers=true;
@@ -127,6 +152,7 @@ function dmPlayback(svg,fx,targets,skills,k,r) {
     for(const [x,y] of f.ice) elems.push(el("circle",{cx:X(x),cy:Y(y),r:3,class:"dm-crystal"}));
     for(const [x,y] of f.mirrors) elems.push(el("path",{d:"M0 -8L6 0L0 8L-6 0Z",fill:"#bceaff",transform:"translate("+X(x)+" "+Y(y)+")"}));
     for(const [sid,x,y,u,v] of f.paths) {
+      if(focus && focus.id!==sid) continue;
       const color=colors.get(sid)||"#fff";
       elems.push(el("line",{x1:X(x),y1:Y(y),x2:X(u),y2:Y(v),stroke:color,"stroke-width":3}),
         el("circle",{cx:X(u),cy:Y(v),r:2.4,fill:"#fcffff",stroke:color}));
@@ -134,8 +160,8 @@ function dmPlayback(svg,fx,targets,skills,k,r) {
     const hits=new Map();
     for(let i=index;i>=Math.max(0,index-7);i--){
       const age=index-i;
-      for(const [x,y,rad] of frames[i].bursts) elems.push(el("circle",{cx:X(x),cy:Y(y),r:rad*k*(age+1)/8,fill:"#78dbff20",stroke:"#afffff",opacity:1-age/8}));
-      for(const [id,n] of frames[i].hits) hits.set(id,(hits.get(id)||0)+n);
+      for(const [x,y,rad,sid] of frames[i].bursts) if(!focus || focus.id===sid) elems.push(el("circle",{cx:X(x),cy:Y(y),r:rad*k*(age+1)/8,fill:"#78dbff20",stroke:"#afffff",opacity:1-age/8}));
+      for(const [id,n,sid] of frames[i].hits) if(!focus || focus.id===sid) hits.set(id,(hits.get(id)||0)+n);
     }
     for(const [id,n] of hits){
       const p=targets.get(id);
@@ -149,7 +175,7 @@ function dmPlayback(svg,fx,targets,skills,k,r) {
     running=false; cancelAnimationFrame(handle); play.textContent="▶";
   }
   function advance(now){
-    if(!svg.isConnected || svg.classList.contains("dragging") || DM.res!==r) return stop();
+    if(!svg.isConnected || svg.classList.contains("dragging") || DM.res!==raw) return stop();
     seek(time+(now-last)*rate/1000); last=now;
     if(time>=bins.length) stop();
     else handle=requestAnimationFrame(advance);
@@ -169,15 +195,25 @@ function dmPlayback(svg,fx,targets,skills,k,r) {
   }});
   const duration=h("b",{},"—");
   return h("div",{class:"dm-replay"},
-    h("div",{class:"dm-tools"},h("b",{},tr("Урон по секундам","Damage per second")),readout,detail),
-    frames.length ? h("div",{class:"dm-chart"},bars) : null,slider,
+    h("div",{class:"dm-tools"},h("b",{},tr("Урон по секундам · ","Damage per second · ")+(focus ? dmEffectName(focus) : tr("Все умения","All skills"))),readout,detail),
+    h("div",{class:"dm-tools"},tr("Взрывной DPS за первые 3 с","Opening 3s DPS"),h("b",{},fmt(avg(3))),
+      tr("Постоянный DPS за 10–20 с","Sustained DPS at 10–20s"),h("b",{},fmt(r.total))),
+    h("div",{class:"dm-chart"},bars),slider,
+    notes.length ? h("details",{open:true,class:"small"},h("summary",{},tr("Что ограничивает ротацию","Rotation limits")),
+      h("div",{class:"muted"},tr("Ожидание за 20 с по каждому умению. В это время могут работать другие умения. Времена не суммируются.","Waits per skill over 20s. Other skills may act during waits. Times overlap.")),notes) : null,
+    events.length ? h("details",{},h("summary",{},tr("Расчётная ротация по времени","Simulated rotation")),
+      h("div",{class:"dm-events"},events.map(([step,id,kind,mana])=>{
+        const skill=skills.find(s=>s.id===id);
+        return h("button",{class:"ghost small",onclick:()=>{stop();seek(step*tick);}},
+          fmt(step*tick,2)+"s · ",kind==="reload"?tr("Перезарядка · ","Reload · "):kind==="detonate"?tr("Взрыв · ","Explosion · "):"",trName(skill?.name||id),
+          mana==null?"":" · "+mana+tr(" маны"," mana"));
+      }))) : null,
     h("div",{class:"dm-tools"},dmBtn("↤",()=>{stop();seek(0);fx.replaceChildren();svg.classList.remove("replaying");}),
       dmBtn("−1t",()=>step(-1)),play,dmBtn("+1t",()=>step(1)),
       h("select",{"aria-label":tr("Скорость","Speed"),onchange:e=>rate=+e.target.value},[.25,.5,1,2,4].map(v=>h("option",{value:v,selected:v===1},v+"×"))),
       frames.length ? dmBtn(tr("Цифры","Numbers"),()=>{numbers=!numbers;seek(time);}) : null),
     frames.length ? h("div",{class:"dm-tools"},[1,3,10].map(n=>h("span",{},n+" s · ",h("b",{},fmt(avg(n))))), "10–20 s · "+fmt(r.total)+" DPS", "≈ 60 s · "+fmt((avg(20)+2*r.total)/3)+" DPS") : null,
-    h("div",{class:"small muted"},frames.length ? tr("Первые 10 с — разгон. Полёт и взрывы рассчитаны по тактам. Постоянный вклад остальных эффектов","First 10 s warm up. Flight and bursts use ticks. Other effects contribute a constant")+" "+fmt(baseline)+" DPS." :
-      tr("Средний DPS. Кольца показывают частоту применения, точное время ударов неизвестно.","Mean DPS. Rings illustrate use rates, not exact hit times."),
+    h("div",{class:"small muted"},tr("Первые 10 с — разгон. Эффекты без точного времени попаданий учтены как постоянный вклад","First 10s warm up. Effects without hit timestamps contribute a constant")+" "+fmt(baseline)+" DPS.",
       sampled?tr(" Показана часть эффектов."," Some effects omitted."):""),
     h("div",{class:"dm-tools"},tr("Убийство при пиковом DPS по одной цели","Kill time at best single-target DPS"),hp,duration));
 }
@@ -188,6 +224,12 @@ function dmCompare(r,sc,at) {
   const compare=()=>{
     const a=DM.compare;
     if(!a) return;
+    if (JSON.stringify([sc.dummies,sc.level]) !== JSON.stringify([a.sc.dummies,a.sc.level])) {
+      history.replaceChildren(dmBtn(tr("Сравнить на целях A","Use targets from A"),()=>{
+        sc.dummies=structuredClone(a.sc.dummies);sc.level=a.sc.level;dmChanged();
+      }));
+      return;
+    }
     const delta=r.total-a.total;
     history.replaceChildren("A "+fmt(a.total)+" → B "+fmt(r.total)+" DPS",
       h("b",{class:delta>=0?"ok":"bad"},(delta>0?"+":"")+fmt(delta)+(a.total?" ("+(100*delta/a.total).toFixed(1)+"%)":"")),

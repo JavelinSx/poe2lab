@@ -1842,30 +1842,45 @@ function damagePathAdvice(sc, tree, viewTree) {
   const box = h("div", { class: "stack sc-advice" }, loading(t("treeLoading")));
   const pattern = line => line.toLowerCase().replace(/\d+(?:\.\d+)?/g, "#").trim();
   Promise.all([tree || DATA.tree(), sc || report().then(r => r.scaling)]).then(([data, scaling]) => {
-    const paths = (data.damagePaths || []).slice(0, 3);
-    const rows = paths.map(g => {
-      const match = (scaling?.mods || []).find(m => g.stats.some(line => pattern(line) === pattern(m.mod)));
-      const show = async () => {
-        const focus = { mechanic: "damagePath", label: trName(g.name), points: g.points, path: g.path,
-          notables: [g], changes: g.changes, take: false };
-        if (viewTree) return viewTree(focus);
-        try {
-          const graph = await treeGraph();
-          if (box.isConnected) openTreeViewer(graph, data, null, { focus });
-        } catch (e) { toast(e.message); }
-      };
-      return h("div", { class: "sc-type stack" },
-        h("div", { class: "row" }, icon(g.name, "ico passive"), h("b", {}, trName(g.name)), chip("tag", t("pointsN", g.points))),
-        h("b", { class: "pos" }, t("scPathGain", pct(g.changes.dps), pct(g.changes.dps / g.points))),
-        h("div", { class: "small" }, stats(g.stats)),
-        match ? h("div", { class: "small muted" }, t("scMatch", trMod(match.mod), pct(match.gain))) : null,
-        h("div", { class: "small muted" }, t("scOwn", pct(g.ownDps))),
-        METRIC.slice(1).some(([key]) => Math.abs(g.changes[key]) >= 0.1) ? deltas(g.changes, METRIC.slice(1), 0.1) : null,
-        h("div", { class: "row" }, h("button", { class: "ghost small", onclick: show }, t("pkShow")),
-          viewTree ? editButton("add", g) : null));
-    });
-    box.replaceChildren(h("h3", {}, t("scPathTitle")), h("div", { class: "sub" }, t("scPathSub", data.maxPoints)),
-      rows.length ? h("div", { class: "sc-types" }, rows) : h("div", { class: "muted" }, t("treeNothing")));
+    const list = h("div");
+    const limit = h("select", {onchange:renderPaths}, Array.from({length:data.maxPoints}, (_,i)=>
+      h("option",{value:i+1},t("pointsN", i+1))));
+    limit.value = String(data.maxPoints);
+    const order = h("select",{onchange:renderPaths},
+      h("option",{value:"point"},labText("DPS за очко","DPS per point")),
+      h("option",{value:"total"},labText("DPS за весь путь","DPS per path")));
+    box.replaceChildren(h("h3", {}, t("scPathTitle")), h("div",{class:"row"},
+      h("label",{},labText("Доступно очков ","Available points "),limit),
+      h("label",{},labText("Приоритет ","Rank by "),order)), list);
+    renderPaths();
+    function renderPaths() {
+      const paths = (data.damagePaths || []).filter(g=>g.points<=+limit.value);
+      if(order.value==="total") paths.sort((a,b)=>b.changes.dps-a.changes.dps || a.points-b.points);
+      paths.length=Math.min(3,paths.length);
+      const rows = paths.map(g => {
+        const match = (scaling?.mods || []).find(m => g.stats.some(line => pattern(line) === pattern(m.mod)));
+        const show = async () => {
+          const focus = { mechanic: "damagePath", label: trName(g.name), points: g.points, path: g.path,
+            notables: [g], changes: g.changes, take: false };
+          if (viewTree) return viewTree(focus);
+          try {
+            const graph = await treeGraph();
+            if (box.isConnected) openTreeViewer(graph, data, null, { focus });
+          } catch (e) { toast(e.message); }
+        };
+        return h("div", { class: "sc-type stack" },
+          h("div", { class: "row" }, icon(g.name, "ico passive"), h("b", {}, trName(g.name)), chip("tag", t("pointsN", g.points))),
+          h("b", { class: "pos" }, t("scPathGain", pct(g.changes.dps), pct(g.changes.dps / g.points))),
+          h("div", { class: "small" }, stats(g.stats)),
+          match ? h("div", { class: "small muted" }, t("scMatch", trMod(match.mod), pct(match.gain))) : null,
+          h("div", { class: "small muted" }, t("scOwn", pct(g.ownDps))),
+          METRIC.slice(1).some(([key]) => Math.abs(g.changes[key]) >= 0.1) ? deltas(g.changes, METRIC.slice(1), 0.1) : null,
+          h("div", { class: "row" }, h("button", { class: "ghost small", onclick: show }, t("pkShow")),
+            viewTree ? editButton("add", g) : null));
+      });
+      list.replaceChildren(h("div", { class: "sub" }, t("scPathSub", +limit.value)),
+        rows.length ? h("div", { class: "sc-types" }, rows) : h("div", { class: "muted" }, t("treeNothing")));
+    }
   }).catch(e => { box.textContent = e.message; });
   return box;
 }
@@ -2160,7 +2175,7 @@ TABS.gear = async (view) => {
 
   draw();
   return h("div", { class: "stack" }, ...[auSecNote("gear"), auSecNote("flasks")].filter(Boolean),
-    h("div", { class: "gear-top" }, h("div", { class: "card" }, dollBox), side), path, uniquesCard(), craftGuide());
+    budgetSearch(g.slots), h("div", { class: "gear-top" }, h("div", { class: "card" }, dollBox), side), path, uniquesCard(), craftGuide());
 };
 
 // The uniques linked to the build's skills, with their prices: for a levelling character the ones it can wear soon
@@ -7061,7 +7076,16 @@ function auSave(id, patch) {
   auStatus("saving");
   AU.timers[id] = setTimeout(async () => {
     try {
+      const current = AU.blocks[id], build = state.build.name;
       const r = await api(`/api/author/block?${buildQuery()}`, { method: "PUT", body: { id, ...AU.blocks[id] } });
+      if (build !== state.build?.name || current !== AU.blocks[id]) return;
+      if (r.mix) {
+        resetCache();
+        state.build.damageMix = r.mix;
+        DM.build = null;
+        renderHeader();
+        if (state.tab === "dummy") switchTab("dummy");
+      }
       if (r.block) AU.blocks[id] = r.block; else delete AU.blocks[id];
       auStatus("saved");
     } catch (e) { toast(e.message); auStatus("error"); }

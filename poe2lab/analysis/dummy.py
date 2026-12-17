@@ -355,6 +355,7 @@ return _poe2lab_json(env and env.player.modDB:Sum("BASE", nil, "SurroundedMinimu
         supports = [x["name"] for x in g["gems"] if x["support"] and x["enabled"]]
         owners = [x["name"].removeprefix("Load ") for x in g["gems"] if not x["support"]]
         aura = any(a["name"] == "Blasphemy" for a in g["actives"])
+        minion_sources = set()
         for i, a in enumerate(g["actives"], 1):
             types = set(a["types"])
             engine.set_main_skill(g["index"], i)
@@ -365,6 +366,17 @@ return _poe2lab_json(env and env.player.modDB:Sum("BASE", nil, "SurroundedMinimu
                     else "meta" if "Meta" in types or a["name"].startswith("Cast on") or a["name"] == "Blasphemy"
                     else "damage" if (total or use_hit(o) or any(_num(o, k) for k in DOT_KEYS))
                     and not types & NOT_DAMAGE else "warcry" if "Warcry" in types else "other")
+            # PoB exposes both proxy actions and the parent summon with minion damage already included.
+            proxy = "SkillGrantedBySupport" in types and "UsedByProxy" in types
+            summon = "SkillGrantedBySupport" in types and o.get("DpsFromMinions")
+            if summon and a["name"] in minion_sources:
+                kind = "component"
+            if summon:
+                minion_sources.add(a["name"])
+            action_rate = speed
+            if speed and _num(o, "Cooldown") and abs(speed * o["Cooldown"] - 1) < .01:
+                uncapped = engine.what_if(mods=[*mods, "100000% increased Cooldown Recovery Rate"])
+                action_rate = max(speed, _num(uncapped, "Speed"))
             applies = [st for st, key in (("ignite", "IgniteChance"), ("bleed", "BleedChance")) if _num(o, key) >= APPLIES_CHANCE]
             ws = g.get("weaponSet") or shown  # the set the skill is used with (both: the one the build shows)
             beyond = beyond_pob(gaps, g, a["name"], supports, items, ws, types, can_parse)
@@ -375,7 +387,7 @@ return _poe2lab_json(env and env.player.modDB:Sum("BASE", nil, "SurroundedMinimu
             own = [n["text"] for n in beyond["notCounted"] if not n.get("item")]
             out.append({
                 "id": f"{g['index']}:{i}", "group": g["index"], "index": i, "name": a["name"], "kind": kind,
-                "effectId": a.get("effectId"),
+                "effectId": a.get("effectId"), "proxy": proxy, "actionRate": action_rate,
                 "owner": a["name"] if a["name"] in owners else (owners or [g["actives"][0]["name"]])[0],
                 "weaponSet": ws, "boundSet": g.get("weaponSet") or 0, "fixedSet": bool(g.get("fixedSet")),
                 "flight": beyond["flight"], "notCounted": beyond["notCounted"],
@@ -393,6 +405,9 @@ return _poe2lab_json(env and env.player.modDB:Sum("BASE", nil, "SurroundedMinimu
                 "warcry": "Warcry" in types, "applies": applies + (build_applies if kind == "damage" else []),
                 "corpses": corpses and a["name"] == CORPSE_SKILL,  # exploded by each warcry, on a pack
                 "projectile": "Projectile" in types, "speed": speed,
+                "mana": _num(o, "ManaCost"), "pool": o.get("ManaUnreserved"), "regen": _num(o, "ManaRegenRecovery"),
+                "fireRate": _num(o, "FiringRate"), "clip": _num(o, "EffectiveBoltCount") or _num(o, "BoltCount"),
+                "reload": o.get("EffectiveReloadTime", _num(o, "ReloadTime")),
                 "perUse": use_hit(o), "dps": total or _num(o, "CombinedDPS"),
                 "dot": sum(_num(o, k) for k in DOT_KEYS),
                 "cooldown": _num(o, "Cooldown"), "duration": _num(o, "Duration"),
@@ -414,10 +429,24 @@ return _poe2lab_json(env and env.player.modDB:Sum("BASE", nil, "SurroundedMinimu
                 "gearRules": [r for r in gear_rules if r["kind"] in uniquemech.DUMMY_KINDS and r["kind"] not in ("crit", "flight")],
                 "form": bool(types & {"Bear", "Wolf", "Wyvern"}),  # used in an animal form (a druid's)
             })
+            desc = (a.get("description") or "").lower()
+            if "lightning beams" in desc and "detonator" in desc:
+                sets = engine._stat_set(g["index"], a["name"], None)
+                if [x["label"] for x in sets[:2]] == ["Impact", "Explosion"]:
+                    out[-1]["detonationSet"] = sets[1]["index"]
+            elif "Detonator" in types or ("lightning beams" in desc and "emit" in desc):
+                out[-1]["detonator"] = True
             _gear_effects(out[-1], types)
             if "IceCrystal" in types and kind == "damage":
                 out[-1]["crystal"] = c = _crystals(engine, g, i, a["name"], supports, o)
                 c["perUse"] = len(crystal_spots(c, 9.0, 0.0))
+            if kind == "mirror":  # how many copies a shattered mirror makes, how many mirrors at once
+                out[-1]["copies"] = int(round(_num(o, "ProjectileCount"))) or MIRROR_COPIES
+                out[-1]["limit"] = int(_gem_stat(engine, g, a["name"], "base_mirror_of_refraction_limit")) or MIRROR_LIMIT
+        if minion_sources:
+            for component in out:
+                if component["group"] == g["index"] and component.get("proxy"):
+                    component["kind"] = "component"
     # a skill its group's buff sets off once the shield is imbued (Magma Barrier -> Magma Spray): once per imbuing
     for s in out:
         if s["triggered"] and not s["imbue"]:
@@ -428,9 +457,6 @@ return _poe2lab_json(env and env.player.modDB:Sum("BASE", nil, "SurroundedMinimu
                 for kind in {m.group(1).title() for n in mate["notCounted"] if not n.get("item")
                              for m in [_GAIN_ON_BLOCK.search(n["text"])] if m}:
                     s["gains"][kind] = s["gains"].get(kind, 0) + 1
-            if kind == "mirror":  # how many copies a shattered mirror makes, how many mirrors at once
-                out[-1]["copies"] = int(round(_num(o, "ProjectileCount"))) or MIRROR_COPIES
-                out[-1]["limit"] = int(_gem_stat(engine, g, a["name"], "base_mirror_of_refraction_limit")) or MIRROR_LIMIT
     return out
 
 
@@ -588,9 +614,75 @@ def hits_per_use(skill: dict, place: dict, dummies: list[Dummy], mirrors: list[t
     return hits
 
 
+def rotation(by_id, places):
+    """Manual actions share a clock. Passive and triggered effects keep their own rates."""
+    active = {i: p for i, p in places.items() if p.get("mode") in ("spam", "interval", "cooldown", "charges", "generator")
+              and by_id[i].get("speed") and not by_id[i].get("triggered")}
+    for p in active.values():
+        p["_casts"] = set()
+        p["_wait"] = dict(mana=0, charges=0, recovery=0, reload=0)
+    events, ready, ammo, charges, bursts = [], {}, {}, {}, {}
+    pool = next((by_id[i]["pool"] for i in active if by_id[i].get("pool") is not None), None)
+    mana = max(0, pool or 0)
+    regen = max((by_id[i].get("regen", 0) for i in active), default=0)
+    busy = 0
+    for step in range(round(SIM_TIME / SIM_TICK)):
+        now = step * SIM_TICK
+        if step and pool is not None:
+            mana = max(0, min(pool, mana + regen * SIM_TICK))
+        if now + 1e-8 < busy:
+            continue
+        for i in sorted(active, key=lambda x: (active[x]["mode"] in ("spam", "generator"), ready.get(x, 0))):
+            p, s = active[i], by_id[i]
+            if ready.get(i, 0) > now:
+                p["_wait"]["recovery"] += SIM_TICK
+                continue
+            rate = s.get("fireRate") or s.get("actionRate") or s["speed"]
+            share = float(p.get("share", 100)) / 100 if p["mode"] == "spam" else 1
+            if share <= 0 or rate <= 0:
+                continue
+            if p["mode"] == "charges" and not bursts.get(i):
+                if p.get("generator") not in active or charges.get(i, 0) < max(1, s["charges"]):
+                    p["_wait"]["charges"] += SIM_TICK
+                    continue
+                bursts[i] = max(1, round(s["burst"]))
+                charges[i] = 0
+            clip = s.get("clip", 0)
+            if clip and ammo.get(i, clip) < 1:
+                ammo[i] += clip
+                if s["reload"] > 0:
+                    busy = now + s["reload"]
+                    p["_wait"]["reload"] += min(SIM_TIME, busy) - now
+                    events.append([step, i, "reload", round(mana)])
+                    break
+            cost = max(0, s.get("mana", 0))
+            if pool is not None and mana < cost:
+                p["_wait"]["mana"] += SIM_TICK
+                continue
+            if pool is not None:
+                mana -= cost
+            if clip:
+                ammo[i] = ammo.get(i, clip) - 1
+            if bursts.get(i):
+                bursts[i] -= 1
+            for j, other in active.items():
+                if other.get("generator") == i:
+                    gain = other.get("gain") or s.get("gains", {}).get(by_id[j].get("consumes"), 0)
+                    charges[j] = charges.get(j, 0) + float(gain)
+            busy = now + 1 / rate
+            interval = float(p.get("interval") or 1) if p["mode"] == "interval" else 0
+            ready[i] = now + max(interval, s["cooldown"], 1 / (rate * share)) - 1e-8
+            p["_casts"].add(step)
+            events.append([step, i, "cast", round(mana) if pool is not None else None])
+            break
+    return events
+
+
 def uses_per_second(skill: dict, place: dict) -> float:
     """How often the skill hits: spammed for a share of the time, on its cooldown, every N seconds, at a rate of its
     own (a trigger), or all the time while it stands (a storm, a ground effect: PoB's rate)."""
+    if "_casts" in place:
+        return sum(t * SIM_TICK >= SIM_WARMUP for t in place["_casts"]) / (SIM_TIME - SIM_WARMUP)
     mode = place.get("mode", "spam")
     if mode == "sustain":  # a storm, a wall that keeps hitting while it stands: its own rate (PoB's)
         return skill["speed"]
@@ -619,7 +711,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     mirrors = [(float(m["x"]), float(m["y"])) for m in scenario.get("mirrors") or []]
     level = int(scenario.get("level") or 83)
     excluded = set(scenario.get("excluded") or [])
-    places = {k: v for k, v in (scenario.get("skills") or {}).items() if k in by_id and k not in excluded and v.get("on", True)}
+    places = {k: v for k, v in (scenario.get("skills") or {}).items() if k in by_id and by_id[k]["kind"] != "component" and k not in excluded and v.get("on", True)}
     curse_places = {k: v for k, v in (scenario.get("curses") or {}).items() if k in by_id}
     # mirrors: they appear at the Mirror of Refraction's rate; the uses that pass one share them
     mirror_skill = next((s for s in catalogue if s["kind"] == "mirror"), None)
@@ -629,6 +721,8 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     if mirror_skill and scenario.get("mirrorCopies"):  # what the player sees come out of one mirror
         mirror_skill = {**mirror_skill, "copies": max(1, min(int(scenario["mirrorCopies"]), 20))}
 
+    places = {i: {k: v for k, v in p.items() if k != "_casts"} for i, p in places.items()}
+    events = rotation(by_id, places) if scenario.get("rotation") else []
     # warcries: how often the build uses them - each explodes the pack's corpses (Warcaller's Bellow), and the
     # damage "for each (different) warcry used recently" counts them
     warcry_rate = sum(uses_per_second(by_id[i], p) for i, p in places.items() if by_id[i].get("warcry"))
@@ -647,6 +741,8 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     fed = {c["generatorId"]: c for c in cycles.values()}
 
     def rate_of(s: dict, p: dict, seen: frozenset = frozenset()) -> float:
+        if "_casts" in p:
+            return uses_per_second(s, p)
         if p.get("mode") == "warcry":  # with each warcry, where there are corpses: a pack, not a lone boss
             return warcry_rate if len(dummies) > 1 else 0.0
         if p.get("mode") == "event" and s.get("event"):  # a unique sets it off: its event's rate
@@ -889,6 +985,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     flown_ids = {s["id"] for s, _ in flown}
     if flown:
         flown_ids |= {i for i in places if by_id[i].get("crystal") and by_id[i]["crystal"].get("wall")}
+    timed = run["replay"]["timed"] if flown else {}
     uses_through_mirrors = sum(uses_per_second(by_id[i], p) for i, p in places.items()
                                if by_id[i]["projectile"] and by_id[i]["kind"] == "damage" and i not in flown_ids)
     share = min(1.0, mirror_rate / uses_through_mirrors) if uses_through_mirrors and mirror_rate else (1.0 if not mirror_rate else 0.0)
@@ -897,17 +994,36 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         if s["kind"] != "damage" or sid in flown_ids:
             continue
         ups = rate_of(s, p)
+        timeline = [0.] * int(SIM_TIME)
+        if scenario.get("_record"):
+            timed[sid] = timeline
         hits = hits_per_use(s, p, dummies, mirrors, share if mirror_rate else 1.0, origin)
         if p.get("split"):  # one target a hit (a storm's strikes): its hits shared by the dummies in its area
             inside = sum(1 for n in hits.values() if n)
             hits = {i: n / inside for i, n in hits.items()} if inside else hits
         total, on = 0.0, {}
+        # Approximation: a beam aimed at the same spot triggers one lodged bolt per impact.
+        # A lightning hit without a beam or a detonator never qualifies.
+        blasts = []
+        if s.get("detonationSet") and scenario.get("rotation") and p.get("detonate", True):
+            sources = sorted(t for j, source in places.items() if by_id[j].get("detonator")
+                             and _dist(p.get("x", 9), p.get("y", 0), source.get("x", 9), source.get("y", 0))
+                             <= max(0.5, s.get("radius") or 0) for t in source.get("_casts", ()))
+            for cast in sorted(p.get("_casts", ())):
+                trigger = next((t for t in sources if cast < t and (t-cast)*SIM_TICK <= s["duration"]), None)
+                if trigger is not None:
+                    blasts.append(trigger)
+            events.extend([t, sid, "detonate", None] for t in blasts)
         # an ignite that spreads (Loreweave): the dummies around the ones hit burn too
         reach = max((r["radius"] for r in spreads), default=0)
         struck = [x for x in dummies if hits[x.id]]
         for d in dummies:
             n = hits[d.id]
-            if not ups:
+            if n and scenario.get("_record") and p.get("_casts") and not crit_share.get(sid):
+                direct = damage(s, d)[0] * n
+                for tick in p["_casts"]:
+                    timeline[int(tick * SIM_TICK)] += direct
+            if not ups and not blasts:
                 continue
             if not n:
                 if reach and any(_dist(d.x, d.y, o.x, o.y) <= reach + d.r for o in struck):
@@ -918,11 +1034,17 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
                         per_dummy[d.id] += v
                 continue
             hit_rates[d.id] += n * ups
-            v = damage(s, d)[0] * n * ups + dot_of(s, d, ups)
-            if crit_share.get(sid):  # the attacks a charge makes crit
+            v = damage(s, d)[0] * n * ups + dot_of(s, d, ups) if ups else 0.
+            if ups and crit_share.get(sid):  # the attacks a charge makes crit
                 k = crit_share[sid]
                 crit = {**s, "id": sid + ":crit"}
                 v = (1 - k) * v + k * (damage(crit, d, (ALWAYS_CRIT,))[0] * n * ups + dot_of_mods(crit, d, ups, (ALWAYS_CRIT,)))
+            if blasts:
+                blast = damage({**s, "id": sid + ":blast", "statSet": s["detonationSet"]}, d)[0] * n
+                for tick in blasts:
+                    timeline[int(tick * SIM_TICK)] += blast
+                    if tick * SIM_TICK >= SIM_WARMUP:
+                        v += blast / (SIM_TIME - SIM_WARMUP)
             on[d.id] = round(v)
             total += v
             per_dummy[d.id] += v
@@ -939,11 +1061,28 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             row["gearStates"] = sorted(gear_states[row["id"]])
     replay = run["replay"] if flown else {"frames": [], "bins": [0.] * int(SIM_TIME)}
     if scenario.get("_record"):
-        # Non-flown skills and DoT have rates only. Never invent individual hits.
-        steady = sum(replay["bins"][int(SIM_WARMUP):]) / (SIM_TIME - SIM_WARMUP)
-        baseline = max(0., sum(per_dummy.values()) - steady)
-        replay.update(tick=SIM_TICK, warmup=SIM_WARMUP, baseline=round(baseline),
-                      bins=[round(v + baseline) for v in replay["bins"]])
+        events.sort(key=lambda event: event[0])
+        totals = {}
+        for row in rows:
+            sid = row["id"].removesuffix(":x")
+            totals[sid] = totals.get(sid, 0) + row["dps"]
+        series = {}
+        bins = [0.] * int(SIM_TIME)
+        baseline = 0.
+        for sid, total in totals.items():
+            samples = timed.get(sid, [0.] * len(bins))
+            steady = sum(samples[int(SIM_WARMUP):]) / (SIM_TIME - SIM_WARMUP)
+            # DoT and rate-only effects have no individual timestamps.
+            constant = max(0., total - steady)
+            baseline += constant
+            values = [v + constant for v in samples]
+            series[sid] = dict(bins=list(map(round, values)), baseline=round(constant))
+            bins = [a + b for a, b in zip(bins, values)]
+        replay.pop("timed", None)
+        waits = {i: {k: round(v, 2) for k, v in p["_wait"].items() if v}
+                 for i, p in places.items() if "_wait" in p}
+        replay.update(events=events, tick=SIM_TICK, warmup=SIM_WARMUP, baseline=round(baseline),
+                      bins=list(map(round, bins)), series=series, waits=waits)
     return {"total": round(sum(per_dummy.values())), "skills": rows,
             **({"replay": replay} if scenario.get("_record") else {}),
             "char": {"x": round(cx, 2), "y": round(cy, 2), "auto": auto}, "surrounded": surrounded, "around": around,
@@ -1031,13 +1170,13 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
     t = 0.0
     # Bounded visual samples. Accumulate every hit even when the display is saturated.
     hit_counts = {d.id: 0 for d in dummies}
-    frames, bins = [], [0.] * int(SIM_TIME)
+    frames, timed = [], {}
     sampled = False
     while t < SIM_TIME:
         if record:
             frame = {"paths": [], "hits": [], "bursts": []}
             frames.append(frame)
-            second = min(int(t), len(bins) - 1)
+            second = min(int(t + 1e-8), int(SIM_TIME) - 1)
         # mirrors: the old ones go, a new one appears at the next free spot at the mirrors' rate
         for i in [i for i, end in live.items() if end <= t]:
             del live[i]
@@ -1057,9 +1196,9 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
         crystals = [c for c in crystals if c["end"] > t and c["life"] > 0]
         for sid, (s, p) in crystal_by.items():
             ups = uses_per_second(s, p)
-            if ups <= 0 or t < next_crystal[sid]:
+            if (round(t / SIM_TICK) not in p["_casts"] if "_casts" in p else ups <= 0 or t < next_crystal[sid]):
                 continue
-            next_crystal[sid] = t + 1 / ups
+            next_crystal[sid] = t + 1 / max(ups, 0.001)
             spec = s["crystal"]
             new = crystal_spots(spec, float(p.get("x", 0)), float(p.get("y", 0)), cstats[sid]["uses"], origin)
             cstats[sid]["uses"] += 1
@@ -1081,9 +1220,9 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
         # casts
         for sid, (s, p) in by_id.items():
             ups = uses_per_second(s, p)
-            if ups <= 0 or t < next_cast[sid]:
+            if (round(t / SIM_TICK) not in p["_casts"] if "_casts" in p else ups <= 0 or t < next_cast[sid]):
                 continue
-            next_cast[sid] = t + 1 / ups
+            next_cast[sid] = t + 1 / max(ups, 0.001)
             stats[sid]["casts"] += 1
             tx, ty = float(p.get("x", 0)), float(p.get("y", 0))
             base = math.atan2(ty - origin[1], tx - origin[0])
@@ -1139,7 +1278,7 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
                         cstats[obj["sid"]]["broken"] += 1
                         reach_x = cs["crystal"]["explosionRadius"]
                         if record and len(frame["bursts"]) < 24:
-                            frame["bursts"].append([obj["x"], obj["y"], reach_x])
+                            frame["bursts"].append([obj["x"], obj["y"], reach_x, obj["sid"]])
                         for d in dummies:
                             if _dist(d.x, d.y, obj["x"], obj["y"]) <= reach_x + d.r:
                                 if t >= SIM_WARMUP:
@@ -1147,7 +1286,7 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
                                 amount = explode(cs, d)
                                 explosions[obj["sid"]][d.id] += amount
                                 if record:
-                                    bins[second] += amount
+                                    timed.setdefault(obj["sid"], [0.] * int(SIM_TIME))[second] += amount
                     if sh["pierced"] >= s["pierce"] and not sh["back"]:
                         stopped = True
                         break
@@ -1160,9 +1299,9 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
                     amount = hit_damage(s, obj, sh["pierced"])
                     damage[sh["sid"]][obj.id] += amount
                     if record:
-                        bins[second] += amount
+                        timed.setdefault(sh["sid"], [0.] * int(SIM_TIME))[second] += amount
                         if len(frame["hits"]) < 48:
-                            frame["hits"].append([obj.id, round(amount)])
+                            frame["hits"].append([obj.id, round(amount), sh["sid"]])
                         else:
                             sampled = True
                     st = stats[sh["sid"]]
@@ -1207,7 +1346,7 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
                     continue
             alive.append(sh)
         shots = alive
-        t += SIM_TICK
+        t = (round(t / SIM_TICK) + 1) * SIM_TICK
         if t - SIM_TICK < SIM_WARMUP <= t:  # the swarm has grown: count from here
             damage = {sid: {d.id: 0.0 for d in dummies} for sid in damage}
             explosions = {sid: {d.id: 0.0 for d in dummies} for sid in explosions}
@@ -1222,12 +1361,11 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
             peaks = stats[sid].setdefault("inAir", [0] * int(SIM_TIME))
             peaks[second] = max(peaks[second], n)
     return {"damage": damage, "stats": stats, "time": SIM_TIME - SIM_WARMUP, "explosions": explosions,
-            "crystalStats": cstats, "hitCounts": hit_counts, "replay": {"frames": frames, "bins": bins, "sampled": sampled}}
+            "crystalStats": cstats, "hitCounts": hit_counts, "replay": {"frames": frames, "timed": timed, "sampled": sampled}}
 
 
 # ---------- the dummy as the build's damage: every analysis weighs the skills by their share of it ----------
-MIX_MIN_SHARE = 0.03  # a skill below this share of the dummy's damage is left out of the mix
-MIX_MAX = 4  # at most this many skills in it (each one more PoB calculation per what-if)
+
 
 
 def _preset(kind: str, n: int) -> list[dict]:
@@ -1364,7 +1502,7 @@ def default_scenario(catalogue: list[dict]) -> dict:
 
 
 def mix_of(engine, catalogue: list[dict], result: dict, config: dict) -> list[dict]:
-    """The skills the dummy's result says the damage is: the biggest shares (MIX_MIN_SHARE, MIX_MAX), each with the
+    """The skills the dummy's result says the damage is: each measurable contribution with the
     dummy's damage of it, its share and coef - the dummy's damage over PoB's own of the skill (at `config`), so the
     mix sum(coef x PoB's damage) is the dummy's damage of them, and moves with everything PoB counts of each skill.
     A crystal's explosions count to their skill."""
@@ -1380,7 +1518,7 @@ def mix_of(engine, catalogue: list[dict], result: dict, config: dict) -> list[di
     out = []
     with engine.kept_main():
         for sid, v in sorted(dps.items(), key=lambda kv: -kv[1]):
-            if v / total < MIX_MIN_SHARE or len(out) >= MIX_MAX:
+            if v <= 0:
                 break
             s = by_id[sid]
             engine.set_main_skill(s["group"], s["index"])
@@ -1393,9 +1531,11 @@ def mix_of(engine, catalogue: list[dict], result: dict, config: dict) -> list[di
 
 def mix_changed(old: list[dict] | None, new: list[dict], tolerance: float = 0.02) -> bool:
     """Whether the skills or their shares moved more than `tolerance` (a few points do not count everything anew)."""
-    a = {x["name"]: x["share"] for x in old or []}
-    b = {x["name"]: x["share"] for x in new}
-    return set(a) != set(b) or any(abs(a[k] - b[k]) > tolerance for k in b)
+    def values(rows):
+        return {(x["name"], x.get("group"), x.get("index")): (x["share"], x.get("coef", 0)) for x in rows}
+    a, b = values(old or []), values(new)
+    return a.keys() != b.keys() or any(abs(a[k][0] - b[k][0]) > tolerance or
+                                       not math.isclose(a[k][1], b[k][1], rel_tol=1e-5) for k in b)
 
 
 def check_on_dummy(engine, scenario: dict, candidates: list[dict], statdesc_dir=None) -> dict:

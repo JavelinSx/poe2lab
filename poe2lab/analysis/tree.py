@@ -156,7 +156,7 @@ def analyse(engine, profile: MapProfile, mode: str = "balanced", max_points: int
     damage = [g for g in options if g["changes"]["dps"] >= 0.1
               and g["ownDps"] >= ROAD_ONLY_SHARE * g["changes"]["dps"]]
     damage.sort(key=lambda g: (-g["changes"]["dps"] / g["points"], -g["ownDps"], g["id"]))
-    return {"mode": mode, "maxPoints": max_points, "damagePaths": damage[:top], "growth": growth[:top], "roadOnly": road_only[:top * 2],
+    return {"mode": mode, "maxPoints": max_points, "damagePaths": damage, "growth": growth[:top], "roadOnly": road_only[:top * 2],
             "buildTopics": sorted(have), "respec": low[:top],
             "unseen": [b for b in branches if b["kind"] == "unseen"],
             "attributes": [b for b in branches if b["kind"] == "attributes"],

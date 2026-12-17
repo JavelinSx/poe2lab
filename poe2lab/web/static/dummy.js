@@ -36,12 +36,15 @@ TABS.dummy = async (view) => {
   view.replaceChildren(loading(t("dmLoading")));
   const r = await cached("dummy-skills", () => api(`/api/dummy/skills?${buildQuery()}`));
   DM.cat = r.skills;
+  DM.audit = r.audit || {};
   DM.def = r.defaultScenario;
   DM.mirrorSpread = r.mirrorSpread;
   DM.mix = r.mix || [];
   if (DM.build !== state.build.name || !DM.sc) {
     DM.res = DM.compare = DM.camera = null;
     DM.build = state.build.name;
+    DM.dpsId = "";
+    try { DM.dpsId = localStorage.getItem(dmKey()+":dps") || ""; } catch (_) {}
     DM.expanded = new Set();
     // the layout kept for the build (it is every number's damage), else this browser's older one, else the default
     let local = null;
@@ -95,14 +98,19 @@ async function dmCalc() {
       toast(t("mixChanged"), true);
     }
   } catch (e) { if (token !== DM.token) return; DM.res = { error: e.message }; }
+  dmRefreshDps();
+}
+
+function dmRefreshDps() {
   const box = document.querySelector(".dm-result");
   if (box) box.replaceWith(dmResult());
   // the field anew: where the count stood the character, whether it is surrounded
   const field = document.querySelector(".dm-field-card");
   if (field && DM.redraw) field.replaceWith(dmField(DM.redraw));
   dmDrawCrystals();
+  const result = dmDpsView();
   document.querySelectorAll(".dm-dummy").forEach((el) => {
-    const d = DM.res && DM.res.dummies ? DM.res.dummies.find((x) => x.id === el.dataset.id) : null;
+    const d = result?.dummies ? result.dummies.find((x) => x.id === el.dataset.id) : null;
     el.querySelector("title").textContent = d ? t("dmDummyTip", fmt(d.dps), d.states.map((x) => t("dmSt_" + x)).join(", ") || "—") : "";
   });
 }
@@ -120,6 +128,26 @@ const DM_KIND_RADIUS = { normal: 0.6, rare: 0.8, boss: 2.0, pinnacle: 2.5, uber:
 const dmRadius = (d) => d.r || DM_KIND_RADIUS[d.kind] || 0.6;
 
 // presets, the dummies' kind, the enemy's level
+function dmAudit() {
+  const a = DM.audit, tr = dmText;
+  const rows = DM.cat.filter(s => s.kind === "damage" && dmIncluded(s));
+  const ignored = rows.filter(s => {
+    const p = DM.sc.skills[s.id];
+    return p?.on && p.mode === "spam" && !p.share;
+  });
+  const stat = (name, value) => h("span", {class:"chip"}, name, " ", value);
+  return h("details", {}, h("summary", {}, tr("Сверка с персонажем · PoB", "Character check · PoB")),
+    h("div", {class:"row small"}, stat(tr("Жизнь","Life"),fmt(a.Life)), stat(tr("Щит","ES"),fmt(a.EnergyShield)),
+      stat(tr("Мана","Mana"), fmt(a.ManaUnreserved) + " (+" + fmt(a.ManaRegenRecovery,1) + "/s)"),
+      stat(tr("Дух","Spirit"),fmt(a.SpiritUnreserved) + "/" + fmt(a.Spirit)),
+      ["Fire","Cold","Lightning","Chaos"].map(k=>stat(t("dmgFull_"+k),fmt(a[k+"Resist"])+"%"))),
+    ignored.length ? h("p", {class:"warn small"}, tr("На применение выделено 0% времени · ","Zero time allocated · "),ignored.map(s=>trName(s.name)).join(", ")) : null,
+    h("div",{class:"stack small"},rows.filter(s=>s.clip||s.mana||s.cooldown).map(s=>h("div",{},trName(s.name)," · ",
+      [s.mana ? fmt(s.mana)+tr(" маны"," mana") : "",s.clip ? tr("Магазин ","Magazine ")+fmt(s.clip,1)+" · "+tr("перезарядка ","reload ")+fmt(s.reload,2)+" s" : "",
+       s.cooldown ? tr("Откат ","Cooldown ")+fmt(s.cooldown,2)+" s" : ""].filter(Boolean).join(" · ")))),
+    h("p",{class:"muted small"},tr("Расчёт по данным PoB. В ротации учитывается регенерация маны, без флаконов и похищения. Время срабатываний и попаданий оценивается.", "PoB estimates. Mana regeneration excludes flasks and leech. Trigger and hit timing is approximate.")));
+}
+
 function dmHead(draw) {
   const sc = DM.sc;
   const preset = (label, fn) => h("button", { class: "chip mt-filter", onclick: () => { sc.dummies = fn(); dmChanged(); } }, label);
@@ -131,17 +159,59 @@ function dmHead(draw) {
     DM_STATES.map((k) => h("button", { class: "chip mt-filter" + (sc.always.includes(k) ? " on" : ""),
       onclick: () => { sc.always = sc.always.includes(k) ? sc.always.filter((x) => x !== k) : [...sc.always, k]; dmChanged(); } }, t("dmSt_" + k))));
   return h("div", { class: "card stack" }, h("div", { class: "row" }, h("h3", {}, I("target"), " ", t("dmTitle")),
-    preset(t("dmOne"), () => dmPreset("pinnacle", 1)), preset(t("dmPack", 20), () => dmPreset("normal", 20)),
+    preset(dmText("Босс", "Boss"), () => dmPreset("pinnacle", 1)),
+    preset(dmText("Редкий противник", "Rare enemy"), () => dmPreset("rare", 1)),
+    preset(dmText("Зачистка", "Clear"), () => dmPreset("normal", 20)),
+    h("label", {class:"row small"}, h("input", {type:"checkbox", checked:sc.rotation,
+      onchange:e=>{sc.rotation=e.target.checked; dmChanged();}}), dmText("Ротация с расходом маны", "Rotation with mana costs")),
     preset(t("dmPackRare"), () => dmPreset("normal", 20, "rare")),
     h("label", { class: "row small" }, t("dmKind"), kind),
     h("label", { class: "row small", title: t("dmRadiusHint") }, t("dmRadius"), h("input", { type: "number", min: 0.2, max: 10, step: 0.1,
       value: sc.dummies.length ? dmRadius(sc.dummies[0]) : 0.6, style: "width:60px",
       onchange: (e) => { const r = Math.max(0.2, Math.min(10, +e.target.value || 0.6)); sc.dummies.forEach((d) => { d.r = r; }); dmChanged(); } })),
     h("label", { class: "row small" }, t("dmLevel"), level)),
-    h("div", { class: "sub" }, t("dmSub")), always);
+    h("div", { class: "sub" }, t("dmSub")), always, dmAudit());
 }
 
 // the field: metres to the SVG, everything draggable
+function dmDpsOptions() {
+  return DM.cat.filter(s => s.kind === "damage" && dmIncluded(s));
+}
+
+function dmDpsSkill() {
+  return dmDpsOptions().find(s => s.id === DM.dpsId);
+}
+
+// Project the completed rotation onto one damage source without changing the scenario.
+function dmDpsView() {
+  const r = DM.res, focus = dmDpsSkill();
+  if (!r?.skills || !focus) return r;
+  const skills = r.skills.filter(s => s.id === focus.id || s.id === focus.id + ":x");
+  const dummies = r.dummies.map(d => ({...d,
+    dps: skills.reduce((sum,s) => sum + (s.dummies[d.id] || 0), 0)}));
+  return {...r, skills, dummies, mirrorShare:null,
+    total:skills.reduce((sum,s) => sum + s.dps, 0), best:Math.max(0,...dummies.map(d => d.dps))};
+}
+
+function dmDpsPicker(r) {
+  const focus = dmDpsSkill(), tr = dmText;
+  const select = h("select", {onchange:e => {
+    DM.dpsId = e.target.value;
+    try { localStorage.setItem(dmKey()+":dps", DM.dpsId); } catch (_) {}
+    dmRefreshDps();
+    document.querySelector(".dm-picker select")?.focus({preventScroll:true});
+  }}, h("option",{value:""},tr("Все умения","All skills")),
+    dmDpsOptions().map(s => h("option",{value:s.id},
+      dmEffectName(s) + " #" + s.group + (DM.sc.skills[s.id]?.on ? "" : tr(" · выключено"," · disabled")))));
+  select.value = focus?.id || "";
+  return h("div",{class:"dm-picker"},
+    h("label",{class:"dm-tools"},h("b",{},tr("Показывать DPS","Show DPS for")),select,
+      h("strong",{"aria-live":"polite"},r?.skills ? fmt(r.total)+" DPS" : "—")),
+    focus ? h("div",{class:"small muted"},!DM.sc.skills[focus.id]?.on
+      ? tr("Включите умение в настройках ротации.","Enable this skill in rotation settings.")
+      : tr("Показан вклад умения по всем целям. Бафы и триггеры ротации сохранены.","Damage across all targets with rotation buffs and triggers.")) : null);
+}
+
 function dmField(draw) {
   const sc = DM.sc, W = 620, H = Math.round(W * (DM_FIELD.y1 - DM_FIELD.y0) / (DM_FIELD.x1 - DM_FIELD.x0));
   const k = W / (DM_FIELD.x1 - DM_FIELD.x0);
@@ -370,6 +440,8 @@ function dmPanel(draw) {
         h("span", { class: "dm-dot", style: `background:${color}` }), trName(s.name), s.triggered ? h("span", { class: "chip tag small" }, t("dmTriggered")) : null,
         weaponSetPicker(s.group, s.boundSet, s.fixedSet)),
       h("div", { class: "muted small" }, facts),
+      s.detonationSet ? h("label", {class:"small"}, h("input", {type:"checkbox", checked:p.detonate!==false,
+        onchange:e=>{p.detonate=e.target.checked;dmChanged();}}), dmText("Оценка детонации в ротации. Луч или детонатор в той же зоне взрывает болты, выпущенные до него.", "Rotation estimate. A beam or detonator in the same area triggers previously fired bolts.")) : null,
       s.crystal ? h("div", { class: "muted small", title: t("dmCrystalHint") }, t("dmCrystals", s.crystal.perUse, fmt(s.crystal.life),
         fmt(s.crystal.explosionRadius, 1), fmt(s.crystal.duration, 1))) : null,
       p.on ? h("div", { class: "row small" }, mode, field, unit,
@@ -431,11 +503,12 @@ function dmPanel(draw) {
 
 // the answer: in all, the best single dummy, each skill
 function dmResult() {
-  const r = DM.res;
+  const r = dmDpsView();
   if (!r) return h("div", { class: "card dm-result" }, loading(t("dmCounting")));
   if (r.error) return h("div", { class: "card dm-result" }, h("p", { class: "bad" }, r.error));
   const top = Math.max(1, ...r.skills.map((s) => s.dps));
   return h("div", { class: "card stack dm-result" },
+    dmDpsSkill() ? h("b",{},dmEffectName(dmDpsSkill())+" · DPS") : null,
     h("div", { class: "row dm-kpis" }, h("div", { class: "dm-kpi" }, h("b", {}, fmt(r.total)), h("span", {}, t("dmTotal", r.dummies.length))),
       h("div", { class: "dm-kpi" }, h("b", {}, fmt(r.best)), h("span", {}, t("dmBest"))),
       r.mirrorShare !== null && r.mirrorShare !== undefined ? h("div", { class: "dm-kpi" }, h("b", {}, `${fmt(r.mirrorShare * 100)}%`), h("span", {}, t("dmMirrorShare"))) : null),

@@ -149,9 +149,19 @@ def apply_damage_mix(engine: PobEngine, mix: list) -> list[dict]:
     for g in engine.skill_groups():
         if g["enabled"]:
             for i, a in enumerate(g["actives"], 1):
-                spots.setdefault(a["name"], (g["index"], i))
-    entries = [{"group": spots[m["name"]][0], "index": spots[m["name"]][1], "coef": float(m["coef"]), "name": m["name"]}
-               for m in mix if m["name"] in spots and m.get("coef")]
+                spots.setdefault(a["name"], []).append((g["index"], i))
+    entries, seen = [], set()
+    for m in mix:
+        options = spots.get(m["name"], [])
+        if not options or not m.get("coef"):
+            continue
+        key = (m.get("group"), m.get("index"))
+        if key not in options:
+            key = next((pair for pair in options if pair not in seen), None)
+        if key is None or key in seen:
+            continue
+        seen.add(key)
+        entries.append({"group": key[0], "index": key[1], "coef": float(m["coef"]), "name": m["name"]})
     engine.set_damage_mix(entries or None)
     return entries
 

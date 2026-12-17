@@ -271,7 +271,7 @@ class Session:
             self.ref = None
         self.level = self.engine.info()["level"]
         self.plan = None
-        if not self.bp.damage_mix:
+        if not self.bp.damage_mix or _dummy_scenario() is not None:
             _first_damage_mix()
         self.cache.clear()
         self.assistant = self.toolbox = None
@@ -3152,9 +3152,65 @@ def leagues_choose(req: LeagueChoice):
     return leagues_view()
 
 
+@app.get("/api/skills/impact")
+def skill_impact(group: int, build: str | None = None):
+    """Measure actual build DPS separately from the isolated skill's modifier probes."""
+    from ..analysis.stats import STATS, mod_line
+
+    with session.lock:
+        session.require(build)
+        e = session.engine
+        cfg = session.profile.config()
+
+        def calculate():
+            g = next((g for g in e.skill_groups() if g["index"] == group), None)
+            if not g or not g["actives"]:
+                raise HTTPException(404, "Unknown skill group")
+            with e.kept_main():
+                e.set_main_skill(group, 1)
+                base = e.what_if(config=cfg)
+                rows = []
+                for stat in STATS:
+                    if stat.group != "offence":
+                        continue
+                    line = mod_line(stat)
+                    after = e.what_if(config=cfg, mods=[line])
+                    rows.append({"mod": line, "gain": metric_changes(after, base)["dps"]})
+                return {"dps": base.get("CombinedDPS", 0), "mods": sorted(rows, key=lambda x: -x["gain"])}
+
+        return _json(session.cached(("skill-probes", group, len(session.plan["log"]) if session.plan else -1), calculate))
+
+
+@app.get("/api/skills/buffs")
+def skill_buffs(build: str | None = None):
+    with session.lock:
+        session.require(build)
+        e, cfg = session.engine, session.profile.config()
+        def calculate():
+            total = e.what_if(config=cfg).get("CombinedDPS", 0)
+            rows = []
+            for g in e.skill_groups():
+                if not g["enabled"]:
+                    continue
+                for gem in g["gems"]:
+                    if gem["support"] or not gem["enabled"]:
+                        continue
+                    if not any(set(a["types"]) & {"Buff", "Aura", "Persistent", "Herald", "Warcry", "Mark", "AppliesCurse"}
+                               for a in g["actives"]):
+                        continue
+                    off = e.what_if(config=cfg, disable_gems=[(g["index"], gem["index"])])
+                    without = off.get("CombinedDPS", 0)
+                    rows.append({"group": g["index"], "name": gem["name"], "delta": total - without,
+                                 "gain": 100 * (total / without - 1) if without > 0 else None})
+            return {"rows": rows, "mix": bool(e.damage_mix())}
+        return _json(session.cached(("buff-impact", len(session.plan["log"]) if session.plan else -1), calculate))
+
+
 class TradeRequest(BaseModel):
     slot: str
     mode: str = "balanced"
+    budget: float | None = None
+    build: str | None = None
     threshold: float = 15.0  # how much better (score points, % of the build) an item must be to be offered
     status: str = "online"  # sellers online now; "available": also instant buyout listings
 
@@ -3168,7 +3224,7 @@ def trade_search(req: TradeRequest):
     if req.status not in trade.STATUSES:
         raise HTTPException(400, f"продавцы: {' или '.join(trade.STATUSES)}, а не {req.status!r}")
     with session.lock:
-        session.require()
+        session.require(req.build)
         e, prof = session.engine, session.profile
         item = next((i for i in e.equipped_item_details() if i["slot"] == req.slot), None)
         if item is None:
@@ -3191,10 +3247,25 @@ def trade_search(req: TradeRequest):
     if not mods:
         raise HTTPException(400, "не нашёл, по каким модам искать: PoB не видит у слота ценных модов")
 
-    searches = _trade_searches(league, trade.queries(mods, cat, level, attributes, req.status))
+    queries = trade.queries(mods, cat, level, attributes, req.status)
+    if req.budget is not None:
+        if not 0 < req.budget <= 1e9:
+            raise HTTPException(400, "Invalid budget")
+        for query in queries:
+            filters = query["body"]["query"].setdefault("filters", {})
+            filters.setdefault("trade_filters", {}).setdefault("filters", {})["price"] = {
+                "option": "exalted", "max": req.budget}
+    searches = _trade_searches(league, queries)
     with session.lock:
         session.require()
         _trade_score(e, cfg, req.slot, searches, prices, req.mode, weights, req.threshold)
+        if req.budget is not None:
+            for search in searches:
+                for row in search["items"]:
+                    price = row.get("price") or {}
+                    cost = price.get("amount") if price.get("currency") == "exalted" else price.get("ex")
+                    if row["better"] and cost and 0 < cost <= req.budget and row["score"] > 0:
+                        row.update(cost=cost, efficiency=row["score"] / cost)
     return _json({"slot": req.slot, "league": league, "threshold": req.threshold, "status": req.status,
                   "searches": searches})
 
@@ -3387,7 +3458,15 @@ def author_set(req: AuthorBlock, build: str | None = None):
         except author.AuthorError as err:
             raise HTTPException(400, str(err))
         journal.write_atomic(path, json.dumps(raw, ensure_ascii=False, indent=2))
-        return {"id": req.id, "block": raw["author"]["blocks"].get(req.id)}
+        result = {"id": req.id, "block": raw["author"]["blocks"].get(req.id)}
+        if req.id == dummy.GRAPH_BLOCK:
+            session.cache.clear()
+            _first_damage_mix(strict=True)
+            _set_damage_mix(session.bp.damage_mix)
+            session.cache.clear()
+            session.assistant = session.toolbox = None
+            result["mix"] = session.bp.damage_mix
+        return result
 
 
 @app.get("/api/constructor/layout")
@@ -3966,30 +4045,33 @@ def _set_damage_mix(mix: list[dict]):
     """The dummy's skills and shares as every number's damage: kept in the build profile, put on the engine."""
     path = _profile_path()
     raw = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    raw["damage_mix"] = [{k: m[k] for k in ("name", "dps", "share", "coef")} for m in mix]
-    path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+    raw["damage_mix"] = [{k: m[k] for k in ("name", "group", "index", "dps", "share", "coef")} for m in mix]
+    journal.write_atomic(path, json.dumps(raw, ensure_ascii=False, indent=2))
     session.bp.damage_mix = raw["damage_mix"]
     apply_damage_mix(session.engine, session.bp.damage_mix)
     session.ref = None  # the guide counted the same way: opened anew with the profile
 
 
-def _first_damage_mix():
+def _first_damage_mix(strict=False):
     """A build whose dummy the player has not run yet: its layout (the page's, or the default pack of 20) run once
     and its skills' shares used - kept with the results (found again after a restart), not in the profile: the
     profile has the player's own dummy only (/api/dummy/calc)."""
     def compute():
         with dummy.keep_main(session.engine):
             catalogue = dummy.skills(session.engine, _game_texts("ru"))
-            scenario = _with_graph(_dummy_scenario() or dummy.default_scenario(catalogue), catalogue) | {
+            layout = _dummy_scenario() or dummy.default_scenario(catalogue)
+            scenario = _with_graph(layout, catalogue) | {
                 "config": session.profile.config()}
             try:
                 result = dummy.calc(session.engine, scenario, catalogue)
             except Exception as err:  # noqa: BLE001 - without it the main skill's damage is every number's, as before
+                if strict:
+                    raise
                 log.warning("dummy mix: %s", err)
                 return []
-            return [{k: m[k] for k in ("name", "dps", "share", "coef")}
+            return [{k: m[k] for k in ("name", "group", "index", "dps", "share", "coef")}
                     for m in dummy.mix_of(session.engine, catalogue, result, session.profile.config())]
-    session.bp.damage_mix = session.cached(("dummy-mix-default",), compute)
+    session.bp.damage_mix = compute()
     apply_damage_mix(session.engine, session.bp.damage_mix)
 
 
@@ -4000,11 +4082,16 @@ def dummy_skills(build: str | None = None):
     with session.lock:
         session.require(build)
         with dummy.keep_main(session.engine):
+            current = session.engine.what_if(config=session.profile.config())
             catalogue = _dummy_catalogue()
             saved = _dummy_scenario()
-            default = _with_graph(dummy.default_scenario(catalogue), catalogue)
-            return _json({"skills": catalogue, "kinds": list(dummy.KINDS), "states": list(dummy.STATES),
-                          "scenario": saved, "defaultScenario": default, "graph": default.get("graph") or [],
+            default = dummy.default_scenario(catalogue)
+            effective = _with_graph(default, catalogue)
+            audit = {k: current.get(k) for k in ("Life", "EnergyShield", "ManaUnreserved", "ManaRegenRecovery",
+                                                 "Spirit", "SpiritUnreserved", "FireResist", "ColdResist",
+                                                 "LightningResist", "ChaosResist")}
+            return _json({"audit": audit, "skills": catalogue, "kinds": list(dummy.KINDS), "states": list(dummy.STATES),
+                          "scenario": saved, "defaultScenario": default, "graph": effective.get("graph") or [],
                           "mirrorSpread": dummy.MIRROR_SPREAD,
                           "mix": session.bp.damage_mix})
 
@@ -4031,7 +4118,7 @@ def dummy_calc(req: DummyScenario, build: str | None = None, preview: bool = Fal
                 return _json({"total": result["total"], "best": result["best"]})
             mix = dummy.mix_of(session.engine, catalogue, result, session.profile.config())
         _dummy_path().write_text(json.dumps(req.scenario, ensure_ascii=False), encoding="utf-8")
-        changed = bool(mix) and dummy.mix_changed(session.bp.damage_mix, mix)
+        changed = dummy.mix_changed(session.bp.damage_mix, mix)
         if changed:
             _set_damage_mix(mix)
             session.cache.clear()  # every damage number moves with it
@@ -4243,6 +4330,6 @@ app.mount("/icons", StaticFiles(directory=icons.ICONS, check_dir=False), name="i
 def index():
     # version static URLs by modification time so browsers never run a stale script
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    for name in ("app.js", "ctor.js", "i18n.js", "pob_labels.js", "treeart.js", "ctgraph.js", "atlas.js", "dummy.js", "arena.js", "app.css"):
+    for name in ("app.js", "ctor.js", "i18n.js", "pob_labels.js", "treeart.js", "ctgraph.js", "insights.js", "atlas.js", "dummy.js", "arena.js", "app.css"):
         html = html.replace(f"/static/{name}", f"/static/{name}?v={int((STATIC / name).stat().st_mtime)}")
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})

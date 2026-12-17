@@ -72,10 +72,11 @@ function ctSkillGraph(d, opts = {}) {
   board.append(svg);
 
   const nodeEls = {};
+  const detected = [];
   const drawLines = () => {
     for (const el of board.querySelectorAll(".cg-label")) el.remove();
     for (const el of svg.querySelectorAll("path.cg-edge")) el.remove();
-    g.edges.forEach((e, i) => {
+    [...g.edges, ...detected].forEach((e, i) => {
       const a = at[e.from], b = at[e.to];
       if (!a || !b) return;
       const ha = nodeEls[e.from]?.offsetHeight || CG_H, hb = nodeEls[e.to]?.offsetHeight || CG_H;
@@ -85,13 +86,19 @@ function ctSkillGraph(d, opts = {}) {
       const dx = Math.max(60, Math.abs(x2 - x1) / 2);
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
       path.setAttribute("d", back ? `M${x1},${y1} C${x1},${y1 + 70} ${x2},${y2 + 70} ${x2},${y2}` : `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`);
-      path.setAttribute("class", "cg-edge " + e.kind);
+      path.setAttribute("class", "cg-edge " + e.kind + (e.detected ? " inferred" : "") + (e.broken ? " broken" : ""));
       path.setAttribute("marker-end", `url(#cg-arrow-${e.kind})`);
       svg.append(path);
       const mx = back ? (x1 + x2) / 2 : (x1 + x2) / 2, my = back ? Math.max(y1, y2) + 52 : (y1 + y2) / 2;
       const conds = [...(e.states || []), ...(e.conds || [])];
-      board.append(h("button", { class: "cg-label " + e.kind, style: `left:${mx}px;top:${my}px`, title: e.note || t("cgKind_" + e.kind),
-        onclick: () => cgEdgeDialog(d, g, i) },
+      board.append(h("button", { class: "cg-label " + e.kind + (e.broken ? " broken" : ""), style: `left:${mx}px;top:${my}px`, title: e.note || t("cgKind_" + e.kind),
+        onclick: () => {
+          if (!e.detected) return cgEdgeDialog(d, g, i);
+          const draft = structuredClone(g);
+          const { detected: _, ...edge } = e;
+          draft.edges.push(edge);
+          cgEdgeDialog(d, draft, draft.edges.length - 1, true);
+        } },
       CG_ICON[e.kind], " ", e.note ? (e.note.length > 34 ? e.note.slice(0, 33) + "…" : e.note) : t("cgKind_" + e.kind),
       conds.length ? h("span", { class: "cg-conds" }, conds.map(cgCondName).join(", ")) : null));
     });
@@ -125,7 +132,10 @@ function ctSkillGraph(d, opts = {}) {
       ev.preventDefault();
       head.setPointerCapture(ev.pointerId);
       const sx = ev.clientX, sy = ev.clientY, ox = p.x, oy = p.y;
+      let moved = false;
       const move = (m) => {
+        if (!moved && Math.hypot(m.clientX - sx, m.clientY - sy) < 4) return;
+        moved = true;
         p.x = Math.max(0, Math.round(ox + m.clientX - sx));
         p.y = Math.max(0, Math.round(oy + m.clientY - sy));
         el.style.left = p.x + "px";
@@ -135,6 +145,7 @@ function ctSkillGraph(d, opts = {}) {
       const up = () => {
         head.removeEventListener("pointermove", move);
         head.removeEventListener("pointerup", up);
+        if (!moved && !CG.linkFrom) cgExplain(grp, grp.actives[0]);
         if (p.x !== ox || p.y !== oy) {
           for (const [id, q] of Object.entries(at)) g.nodes[id] = { ...(g.nodes[id] || {}), x: q.x, y: q.y };
           cgSave(g);
@@ -146,11 +157,31 @@ function ctSkillGraph(d, opts = {}) {
     nodeEls[grp.id] = el;
     board.append(el);
   }
-  requestAnimationFrame(drawLines);  // once the cards have their sizes
+  const arrange = () => {
+    const order = [...groups].sort((a,b) => {
+      const flow = id => [...g.edges, ...detected].reduce((n,e) => n + (e.from === id) - (e.to === id), 0);
+      return flow(b.id) - flow(a.id);
+    });
+    let y = 16;
+    for (let i = 0; i < order.length; i += CG_COLS) {
+      const row = order.slice(i, i + CG_COLS);
+      row.forEach(({id}, col) => {
+        const x = 16 + col * (CW + CG_GAP_X);
+        g.nodes[id] = { ...g.nodes[id], x, y };
+      });
+      y += Math.max(...row.map(x => nodeEls[x.id].offsetHeight)) + CG_GAP_Y + 32;
+    }
+    cgSave(g);
+    CG.redraw();
+  };
+  if (opts.extra) cgDetect(groups, g, nodeEls, detected, drawLines);
+  requestAnimationFrame(drawLines);
   cgConditions().then(() => drawLines());
   return h("div", { class: "card stack cg-card" },
     h("div", { class: "row" }, h("b", {}, "🔗 ", t("cgTitle")), h("span", { class: "hint" }, CG.linkFrom ? t("cgPickTarget") : t("cgHint"))),
     h("div", { class: "cg-legend small muted" }, CG_KINDS.map((k) => h("span", { class: "cg-leg " + k }, CG_ICON[k], " ", t("cgKind_" + k)))),
+    h("div", { class:"row" }, h("button", { class:"ghost small", onclick: arrange }, labText("Расставить автоматически", "Auto arrange")),
+      opts.extra ? h("span", { class:"small muted" }, labText("Пунктир — возможная связь. Нажмите на стрелку, чтобы настроить и применить её. Нажмите на умение для разбора.", "Click a dashed suggestion to configure and apply it. Click a skill to inspect it.")) : null),
     skillRoleBoard(d.skills),
     h("div", { class: "cg-scroll" }, board),
     h("div", { class: "small muted" }, t("cgDummyNote")));
