@@ -156,23 +156,35 @@ const TREE_ART = new Map();  // "file|layer|size" -> canvas, or null when it cou
 async function loadTreeArt(version, wants, done) {
   const byFile = new Map();
   for (const w of wants) {
-    if (!w || !w.file || TREE_ART.has(`${w.file}|${w.layer}|${w.size}`)) continue;
+    if (!w || !w.file || TREE_ART.has(`${w.version}|${w.file}|${w.layer}|${w.size}`)) continue;
     byFile.set(w.file, [...(byFile.get(w.file) || []), w]);
   }
   for (const [file, list] of byFile) {
     let buf = null;
     try {
-      const res = await fetch(`/api/tree/art/${encodeURIComponent(version)}/${encodeURIComponent(file)}`);
-      if (res.ok) buf = await res.arrayBuffer();
+      const res = await fetch(`/api/tree/art/${encodeURIComponent(list[0].version || version)}/${encodeURIComponent(file)}`);
+      if (res.ok) buf = file.endsWith(".webp") ? await createImageBitmap(await res.blob()) : await res.arrayBuffer();
     } catch (_) { /* no art: the tree is drawn on a plain background */ }
     for (const w of list) {
-      const key = `${w.file}|${w.layer}|${w.size}`;
+      const key = `${w.version}|${w.file}|${w.layer}|${w.size}`;
       if (TREE_ART.has(key)) continue;
-      try { TREE_ART.set(key, buf ? ddsLayer(buf, w.layer - 1, w.size) : null); } catch (_) { TREE_ART.set(key, null); }
+      try {
+        const c = w.layer;
+        let pic = null;
+        if (buf && file.endsWith(".webp")) {
+          pic = await createImageBitmap(buf, ...c);
+        } else if (buf && Array.isArray(c)) {
+          const sheet = ddsLayer(buf, c[4] - 1, w.size);
+          const scale = sheet.width / ddsInfo(buf).width;
+          pic = await createImageBitmap(sheet, ...c.slice(0,4).map(n => Math.round(n * scale)));
+        } else if (buf) pic = ddsLayer(buf, c - 1, w.size);
+        TREE_ART.set(key, pic);
+      } catch (_) { TREE_ART.set(key, null); }
       await new Promise((r) => setTimeout(r, 0));  // let the page breathe between big pictures
     }
+    buf?.close?.();
     buf = null;
     done();
   }
 }
-const treeArt = (w) => (w && w.file ? TREE_ART.get(`${w.file}|${w.layer}|${w.size}`) || null : null);
+const treeArt = (w) => (w && w.file ? TREE_ART.get(`${w.version}|${w.file}|${w.layer}|${w.size}`) || null : null);

@@ -153,10 +153,26 @@ def _middle(line: str) -> str:
 
 _RESOLVE = r"""
 local tree = build.spec.tree
-local byString = {}
-for id, node in pairs(tree.nodes) do if node.stringId then byString[node.stringId] = node end end
+local sids = { %(sids)s }
+local function index(t)
+  local map = {}
+  for _, node in pairs(t.nodes) do if node.stringId then map[node.stringId] = node end end
+  for _, sid in ipairs(sids) do if not map[sid] then return map, false end end
+  return map, true
+end
+-- Planner files omit the tree version. Prefer the current tree unless the
+-- previous release resolves every passive and supports the ascendancy.
+local byString, complete = index(tree)
+if not complete and tree.treeVersion == latestTreeVersion and #treeVersionList > 1 then
+  local previous = main:LoadTree(treeVersionList[#treeVersionList - 1])
+  data.setJewelRadiiGlobally(build.spec.treeVersion)
+  if previous and previous.internalAscendNameMap[ %(asc)s ] then
+    local old, matches = index(previous)
+    if matches then tree, byString = previous, old end
+  end
+end
 local nodes = _poe2lab_array({})
-for _, sid in ipairs({ %(sids)s }) do
+for _, sid in ipairs(sids) do
   local n = byString[sid]
   nodes[#nodes + 1] = { sid = sid, id = n and n.id or 0, attribute = n and n.isAttribute and true or false }
 end

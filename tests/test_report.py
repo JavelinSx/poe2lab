@@ -52,8 +52,8 @@ def test_attribute_status_and_cheapest_fix(short_on_dex):
 def test_supports_at_risk_ranks_main_skill_support_first(titan):
     risk = attrs.supports_at_risk(titan, MapProfile().config(), "Dex")
     top = risk[0]
-    assert (top.name, top.skill) == ("Rapid Attacks II", "Furious Slam")
-    assert top.main_dps_pct == pytest.approx(-16.3, abs=0.5)
+    assert (top.name, top.skill) == ("Close Combat II", "Furious Slam")
+    assert top.main_dps_pct == pytest.approx(-15.38, abs=0.5)
     assert [r.main_dps_pct for r in risk] == sorted(r.main_dps_pct for r in risk)  # biggest loss first
     assert all(g["enabled"] for g in titan.gems())
 

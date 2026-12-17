@@ -56,7 +56,7 @@ REPORTS = {
     },
 }
 RULES = {
-    "ru": """Ты — опытный игрок и аналитик билдов Path of Exile 2 (патч 0.5). Ниже мой вопрос и данные моего билда.
+    "ru": """Ты — опытный игрок и аналитик билдов Path of Exile 2. Ниже мой вопрос и данные моего билда.
 Их посчитал Path of Building (PoB) в программе poe2lab. Отвечай по-русски.
 
 Как отвечать:
@@ -69,7 +69,7 @@ RULES = {
    сейчас.
 6. Названия пиши так, как в русском клиенте игры (официальные названия — в данных ниже).
 7. Отвечай только по Path of Exile 2.""",
-    "en": """You are an experienced player and build analyst of Path of Exile 2 (patch 0.5). Below are my question and
+    "en": """You are an experienced player and build analyst of Path of Exile 2. Below are my question and
 my build's data, computed by Path of Building (PoB) in poe2lab. Answer in English.
 
 How to answer:

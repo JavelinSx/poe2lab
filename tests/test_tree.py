@@ -56,8 +56,8 @@ def test_zero_value_notables_are_sorted_by_fit(titan_tree):
 
 
 def test_nodes_pob_cannot_see_are_not_offered_for_respec(titan_tree):
-    unseen = {b["name"] for b in titan_tree["unseen"]}
-    respec = {b["name"] for b in titan_tree["respec"]}
+    unseen = {b["id"] for b in titan_tree["unseen"]}
+    respec = {b["id"] for b in titan_tree["respec"]}
     assert unseen and not unseen & respec
     assert all(all(abs(v) < 0.05 for v in b["changes"].values()) for b in titan_tree["unseen"])
     assert all(b["lossPerPoint"] < titan_tree["bestGrowthPerPoint"] for b in titan_tree["respec"])
@@ -77,6 +77,19 @@ def test_optimize_keeps_the_budget_improves_the_goal_and_can_be_undone():
     after = engine.what_if(config=profile.config())
     assert engine.tree_points() == budget
     assert after["CombinedDPS"] == pytest.approx(before["CombinedDPS"]) and after["Life"] == before["Life"]
+
+
+def test_current_tree_uses_webp_sprite_rectangles():
+    from poe2lab.engine import PobEngine
+    graph = PobEngine().tree_graph()
+    art = graph["art"]
+    pictures = [art["tile"], art["center"]["image"], art["center"]["ring"]]
+    pictures.extend(a["image"] for a in art["asc"])
+    pictures.extend(f[state] for f in graph["frames"].values() for state in ("alloc", "unalloc"))
+    for picture in pictures:
+        assert picture["file"].endswith(".webp")
+        x, y, width, height = picture["layer"]
+        assert min(x, y) >= 0 and min(width, height) > 0
 
 
 def test_the_tree_to_draw_and_the_ascendancy():
@@ -99,7 +112,7 @@ def test_the_tree_to_draw_and_the_ascendancy():
     assert any(c["orbit"] for n in nodes for c in n["arcs"])
     # the game's background art: where PoB keeps each picture (file, layer), placed as PoB draws it
     art = graph["art"]
-    assert art["version"] and art["tile"]["file"].endswith(".dds.zst") and art["tile"]["layer"] >= 1
+    assert art["version"] and art["tile"]["file"] == "background.webp" and art["tile"]["layer"] == [0, 0, 128, 128]
     assert art["center"]["image"]["file"] and art["center"]["ring"] and art["center"]["w"] > 0
     assert [a["name"] for a in art["asc"]] == ["Titan"] and art["asc"][0]["image"]["layer"] >= 1
     # each node's frame as PoB draws it: sizes by type, three states of every frame in the textures
@@ -156,14 +169,14 @@ def test_the_ascendancy_plan_spends_the_points_left():
 
 
 def test_weapon_set_nodes():
-    """The titan's 24 nodes in each weapon set: drawn by set, counted of PoB's 24 a set; a click in set I takes the
+    """The titan's nodes in each weapon set: drawn by set, counted of PoB's 24 a set; a click in set I takes the
     node into set I (a pair of set nodes costs one main point); keystones and sockets stay on the main tree."""
     from poe2lab.engine import PobError
     engine, bp = open_build(BUILDS / "titan.txt")
     graph = engine.tree_graph()
     nodes = graph["nodes"]
-    assert {m: sum(1 for n in nodes if n["alloc"] and n["mode"] == m) for m in (1, 2)} == {1: 24, 2: 24}
-    assert graph["budget"]["ws1"] == graph["budget"]["ws2"] == graph["budget"]["wsTotal"] == 24
+    assert {m: sum(1 for n in nodes if n["alloc"] and n["mode"] == m) for m in (1, 2)} == {1: 24, 2: 22}
+    assert graph["budget"]["ws1"] == graph["budget"]["wsTotal"] == 24 and graph["budget"]["ws2"] == 22
     assert all(n["mode"] == 0 for n in nodes if n["alloc"] and n["glob"])
     # a node next to set I's branch costs 1 taken there, but not in set II (set I's branch is a wall to it)
     near = next(n for n in nodes if not n["alloc"] and not n["glob"] and not n["asc"] and n["wc"] and n["wc"][0] == 1)

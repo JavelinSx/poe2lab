@@ -70,7 +70,7 @@ def test_build_view(titan):
     v = sk.build_view(titan, MapProfile().config(), titan.mechanics_raw())
     slam = next(g for g in v["groups"] if g["index"] == 5)
     close = next(x for x in slam["gems"] if x["name"] == "Close Combat II")
-    assert close["because"] == ["атака"] and close["worth"]["dps"] > 1 and close["lines"]
+    assert set(close["because"]) == {"урон", "атака"} and close["worth"]["dps"] > 1 and close["lines"]
     rage = next(l for l in v["links"] if l["key"] == "rage")
     assert "Furious Slam" in {r["gem"] for r in rage["uses"]} and rage["creates"]
     assert titan.what_if()["CombinedDPS"] > 0  # the build is left as it was
@@ -267,11 +267,12 @@ def test_what_makes_a_condition_and_a_dead_support(regex_only):
 def test_a_support_waits_for_a_box_named_after_its_condition(titan):
     """PoB's "Is the enemy Blinded?" names no condition (conditionEnemyBlinded): Blindside's wait for it is found."""
     engine = titan
-    ids = {g["name"]: g["id"] for g in engine.gem_catalog()}
+    # Blindside is now a legacy (tier 0) gem, still present on imported builds.
+    blindside = "Metadata/Items/Gems/SkillGemBlindsideSupport"
     g = next(x for x in engine.skill_groups() if x["enabled"] and x["actives"])
     engine.skills_snapshot("blindside")
     try:
-        engine.set_gem(g["index"], None, ids["Blindside"])
+        engine.set_gem(g["index"], None, blindside)
         index = len(engine.skill_groups()[g["index"] - 1]["gems"])
         assert "conditionEnemyBlinded" in [c["var"] for c in engine.gem_conditions(g["index"], index)]
     finally:

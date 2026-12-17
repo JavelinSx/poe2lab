@@ -4765,7 +4765,7 @@ function openTreeViewer(graph, tree, asc, opts = {}) {
   // the game's art behind the tree (treeart.js): the stone background, the class circle, the ascendancy circles;
   // each picture is decoded at about the size it is seen at
   const art = graph.art || {};
-  const want = (where, size) => (where && where.file ? { file: where.file, layer: where.layer, size } : null);
+  const want = (where, size) => (where && where.file ? { file: where.file, layer: where.layer, version: where.version || art.version, size } : null);
   const wanted = { tile: want(art.tile, 256), center: want(art.center && art.center.image, 750),
     ring: want(art.center && art.center.ring, 1000), active: want(art.center && art.center.active, 1000),
     asc: new Map((art.asc || []).map((a) => [a.name, want(a.image, 750)])) };

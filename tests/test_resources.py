@@ -70,12 +70,12 @@ def test_a_package_on_a_full_tree_takes_the_weakest_branches_place():
     engine, bp = open_build(BUILDS / "titan.txt")
     profile = MapProfile(rage=bp.rage, mana_sustained=bp.mana_sustained)
     budget = engine.points_budget()
-    assert budget["used"] == budget["total"]  # the fixture's tree is full
+    limit = budget["used"]  # do not spend any additional points
     pk = mechanic_packages(engine, profile)["packages"][0]
     ids = [n["id"] for n in sorted(pk["notables"], key=lambda n: n["points"])]
-    r = take_package(engine, profile, "balanced", ids, budget["total"])
+    r = take_package(engine, profile, "balanced", ids, limit)
     after = engine.points_budget()
-    assert r["fits"] and r["removed"] and after["used"] <= budget["total"]
+    assert r["fits"] and r["removed"] and after["used"] <= limit
     if r["kept"]:
         assert r["value"] > 0 and all(n["alloc"] for n in engine.tree_graph()["nodes"] if n["id"] in ids)
     else:

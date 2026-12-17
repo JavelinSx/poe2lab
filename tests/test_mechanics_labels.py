@@ -45,10 +45,10 @@ def test_tree_notables_are_labelled():
     assert all(set(items[f"node:{n}"]["has"]) <= keys for n in names)
     skills._labels = None
     nodes = {n["name"]: n for n in engine.tree_graph()["nodes"]}
-    # your own Stun Threshold is not stunning enemies; less Poison on you is not poisoning
+    # your own Stun Threshold is not stunning enemies; removing Poison on you is not poisoning
     assert "stun" not in node_mechanics(nodes["Self Mortification"])
-    assert "poison" not in node_mechanics(nodes["The Ancient Serpent"])
-    assert "crit" in node_mechanics(nodes["Critical Exploit"])
+    assert "poison" not in node_mechanics(nodes["Viridi's Boon"])
+    assert "crit" in node_mechanics(nodes["Critical Overload"])
 
 
 def gem(catalog, name):

@@ -27,8 +27,6 @@ import re
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -211,29 +209,30 @@ class Stop(Exception):
     """The service refused (no money left, a bad key): what is done is kept, the run can go on later."""
 
 
-def ask(item: dict, key: str) -> dict:
-    body = json.dumps({"model": MODEL, "state": state(item), "questions": questions(item)}).encode()
-    req = urllib.request.Request(URL, data=body, method="POST", headers={
-        "Authorization": f"Bearer {key}", "Content-Type": "application/json",
-        "User-Agent": "poe2lab (https://github.com/JavelinSx/poe2lab)"})
+def ask(item: dict, key: str, client) -> dict:
+    import httpx
+
+    body = {"model": MODEL, "state": state(item), "questions": questions(item)}
     for attempt in range(6):
         _wait_turn()
         try:
-            with urllib.request.urlopen(req, timeout=60) as res:
-                return json.load(res)
-        except urllib.error.HTTPError as err:
-            if err.code == 429 and attempt < 5:  # the minute's limit: wait it out
-                time.sleep(20 * (attempt + 1))
-                continue
-            if err.code in (500, 502, 503) and attempt < 5:
-                time.sleep(2 ** attempt)
-                continue
-            raise Stop(f"{item['name']}: HTTP {err.code} {err.read().decode('utf-8', 'replace')[:300]}") from None
-        except urllib.error.URLError as err:
-            if attempt < 4:
-                time.sleep(2 ** attempt)
-                continue
-            raise Stop(f"{item['name']}: {err.reason}") from None
+            res = client.post(URL, json=body, headers={"Authorization": f"Bearer {key}"})
+        except (httpx.ConnectError, httpx.ConnectTimeout) as err:
+            if attempt == 5:
+                raise Stop(f"{item['name']}: {err}") from None
+            time.sleep(2 ** attempt)
+            continue
+        except httpx.HTTPError as err:
+            raise Stop(f"{item['name']}: {err}") from None
+        if res.status_code == 429 and attempt < 5:
+            time.sleep(20 * (attempt + 1))
+            continue
+        if res.status_code in (500, 502, 503) and attempt < 5:
+            time.sleep(2 ** attempt)
+            continue
+        if not res.is_success:
+            raise Stop(f"{item['name']}: HTTP {res.status_code} {res.text[:300]}")
+        return res.json()
 
 
 def labels(answer: dict) -> dict:
@@ -287,8 +286,10 @@ def save(done: dict, model: str | None):
     done["meta"] = done.get("meta", {}) | {"model": model or done.get("meta", {}).get("model"),
                                            "date": date.today().isoformat(), "pob": POB_COMMIT,
                                            "threshold": THRESHOLD, "kept": KEEP}
-    OUT.write_text(json.dumps({"meta": done["meta"], "items": done["items"]}, ensure_ascii=False,
+    tmp = OUT.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({"meta": done["meta"], "items": done["items"]}, ensure_ascii=False,
                               separators=(",", ":")), encoding="utf-8")
+    tmp.replace(OUT)
 
 
 def main():
@@ -354,9 +355,12 @@ def main():
     cost, model, n = 0.0, None, 0
     started = time.time()
     stop = None
+    import httpx  # dev dependencies only, no client or key needed for --dry-run
+    client = httpx.Client(timeout=60, limits=httpx.Limits(max_connections=WORKERS, keepalive_expiry=45),
+                          headers={"User-Agent": "poe2lab (https://github.com/JavelinSx/poe2lab)"})
     pool = ThreadPoolExecutor(WORKERS)
     try:
-        for it, answer in pool.map(lambda x: (x, ask(x, key)), todo):
+        for it, answer in pool.map(lambda x: (x, ask(x, key, client)), todo):
             n += 1
             model = answer.get("model", model)
             cost += float((answer.get("usage") or {}).get("cost_rub") or 0)
@@ -387,7 +391,8 @@ def main():
     except Stop as err:
         stop = str(err)
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        pool.shutdown(wait=True, cancel_futures=True)
+        client.close()
         if args.all:
             save(done, model)
         elif done["items"]:

@@ -398,11 +398,11 @@ end""")
 
     def second_weapon_set(self) -> bool:
         """Whether PoB computes the build with its second weapon set (the swap weapons)."""
-        return self._json("return _poe2lab_json(build.itemsTab.activeItemSet.useSecondWeaponSet == true)")
+        return self._json("return _poe2lab_json(build.itemsTab.activeItemSet.weaponSet == 2)")
 
     def use_second_weapon_set(self, on: bool):
         """Compute the build with its second weapon set (True) or its first."""
-        self._lua(f"build.itemsTab.activeItemSet.useSecondWeaponSet = {'true' if on else 'false'}")
+        self._lua(f"build.itemsTab.activeItemSet.weaponSet = {2 if on else 1}")
         self.recalc()
 
     def skill_damage(self, config: dict | None = None) -> list[dict]:
@@ -932,8 +932,13 @@ else for i, a in pairs(spec.curClass.classes or {}) do if i > 0 and a.name then 
 -- the game's pictures in PoB's tree textures (a file and its layer): the nodes' frames, the jewels in sockets
 local function atlas(name)
   if not name then return nil end
+  for file, names in pairs(tree.spriteCoords or {}) do
+    local c = names[name]
+    if c then return { file = file, layer = _poe2lab_array({c.x, c.y, c.w, c.h}) } end
+  end
   for file, names in pairs(tree.ddsCoords or {}) do
-    if names[name] then return { file = file, layer = names[name] } end
+    local c = names[name]
+    if c then return { file = file, layer = type(c) == "table" and _poe2lab_array({unpack(c)}) or c } end
   end
 end
 local frames = {}
@@ -1026,12 +1031,9 @@ for id, node in pairs(spec.nodes) do
 end
 local used, ascUsed = spec:CountAllocNodes()
 -- the game's own background art as PoB draws it: where each picture sits in PoB's texture files (file, layer)
-local function where(name)
-  for file, names in pairs(tree.ddsCoords or {}) do
-    if names[name] then return { file = file, layer = names[name] } end
-  end
-end
-local art = { version = tree.treeVersion, tile = where("Background2"), asc = _poe2lab_array({}) }
+local where = atlas
+local art = { version = tree.treeVersion, tile = where("Background2") or { file = "background.webp",
+              layer = _poe2lab_array({0, 0, 128, 128}), version = latestTreeVersion }, asc = _poe2lab_array({}) }
 local cls = tree.classes[spec.curClassId]
 if cls and cls.background and cls.background.image then
   local b, start = cls.background, spec.nodes[cls.startNodeId]
@@ -1391,7 +1393,8 @@ return _poe2lab_numbers(res)""")
         """Every item base PoB knows: name, type, subtype, level requirement."""
         return self._json("""
 local out = _poe2lab_array({})
-for name, b in pairs(data.itemBases) do
+for name in pairs(data.itemBasesByName or data.itemBases) do
+  local b = data.itemBasesByName and data.getItemBase(name) or data.itemBases[name]
   out[#out + 1] = { name = name, type = b.type or "", subType = b.subType or "", level = (b.req and b.req.level) or 0,
                     hidden = b.hidden and true or false }
 end
@@ -1457,7 +1460,8 @@ for _, setName in ipairs({{ {sets} }}) do
   end
 end
 local bases = _poe2lab_array({{}})
-for name, b in pairs(data.itemBases) do
+for name in pairs(data.itemBasesByName or data.itemBases) do
+  local b = data.itemBasesByName and data.getItemBase(name) or data.itemBases[name]
   local tags = _poe2lab_array({{}})
   for t, on in pairs(b.tags or {{}}) do if on then tags[#tags + 1] = t end end
   table.sort(tags)
@@ -1588,7 +1592,7 @@ return _poe2lab_json(build.itemsTab:IsItemValidForSlot(item, {lua_string(slot)})
         """The item bases PoB lets into the slot."""
         return self._json(f"""
 local out = _poe2lab_array({{}})
-for name in pairs(data.itemBases) do
+for name in pairs(data.itemBasesByName or data.itemBases) do
   local ok, item = pcall(function() return new("Item"):Item("Rarity: NORMAL\\n" .. name) end)
   if ok and item and item.base and build.itemsTab:IsItemValidForSlot(item, {lua_string(slot)}) then out[#out + 1] = name end
 end
@@ -1667,7 +1671,8 @@ for _, pair in ipairs(trees) do
 end
 out.buildTree = build.spec.treeVersion
 out.gameTree = latestTreeVersion
-for name, b in pairs(data.itemBases) do
+for name in pairs(data.itemBasesByName or data.itemBases) do
+  local b = data.itemBasesByName and data.getItemBase(name) or data.itemBases[name]
   if hit(b.implicit) then out.bases[#out.bases + 1] = {{ name = name, type = b.type or "", implicit = b.implicit }} end
 end
 return _poe2lab_json(out)""")
@@ -1942,6 +1947,11 @@ build.calcsTab:BuildOutput()""")
     _GEM_HELPERS = """
 local typeName = {}
 for k, v in pairs(SkillType) do typeName[v] = k end
+-- PoB 1.0 aliases share numeric ids. Keep the names consumed by the analyser
+-- and the Jev fingerprints independent of Lua's hash iteration order.
+for _, name in ipairs({"Strike", "Damage", "RequiresShield", "Triggers", "Trapped"}) do
+  if SkillType[name] then typeName[SkillType[name]] = name end
+end
 local function arr(t) return _poe2lab_array(t or {}) end
 local function tags(d) local o = arr({}) for t, on in pairs(d.tags or {}) do if on then o[#o + 1] = t end end table.sort(o) return o end
 local function types(set) local o = arr({}) for id, on in pairs(set or {}) do if on and typeName[id] then o[#o + 1] = typeName[id] end end return o end

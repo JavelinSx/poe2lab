@@ -1,5 +1,5 @@
 """Calibration tests. Expected values were checked against the PoB-PoE2 GUI of the pinned
-submodule commit (ce566ea). If PoB is updated and these fail, re-check in the GUI before changing them."""
+submodule commit (01b8050). If PoB is updated and these fail, re-check in the GUI before changing them."""
 from pathlib import Path
 
 import pytest
@@ -26,12 +26,12 @@ def test_defences_match_gui(engine):
     s = engine.stats()
     assert s["Life"] == 1772
     assert s["EnergyShield"] == 4156
-    assert s["Evasion"] == 21218
+    assert s["Evasion"] == 20703
     assert (s["FireResist"], s["ColdResist"], s["LightningResist"], s["ChaosResist"]) == (75, 75, 75, 69)
 
 
 def test_damage_matches_gui(engine):
-    assert engine.stats()["CombinedDPS"] == pytest.approx(205470, rel=0.005)
+    assert engine.stats()["CombinedDPS"] == pytest.approx(158945, rel=0.005)
 
 
 def test_what_if_without_changes_equals_full_calc(engine):
@@ -53,7 +53,7 @@ def test_main_skill_switch(engine):
     try:
         engine.set_main_skill(2, 1)
         assert engine.main_skill() == "Hollow Form"
-        assert engine.stats()["CombinedDPS"] < 10000
+        assert engine.stats()["CombinedDPS"] == pytest.approx(76044, rel=0.005)
     finally:
         engine.set_main_skill(2, 2)
     assert engine.main_skill() == "Whirling Assault"

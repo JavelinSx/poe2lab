@@ -67,7 +67,10 @@ def test_slot_plan_flags_load_bearing_and_utility(titan, db, weights):
     assert any("кап резиста" in h for h in cold.holds) and not cold.replaceable
     belt = plan_slot(titan, db, cfg, _item(titan, "Belt"), "balanced", weights)
     mana = next(a for a in belt.affixes if "maximum Mana" in a.lines[0])
-    assert any("мана" in h for h in mana.holds) and not mana.replaceable
+    assert not any("мана" in h for h in mana.holds)  # 1.0 Titan sustains without this roll
+    from poe2lab.analysis.slots import holds
+    assert holds({"ManaRegenRecovery": 20, "ManaPerSecondCost": 19},
+                 {"ManaRegenRecovery": 18, "ManaPerSecondCost": 19}) == ["мана на основной скилл"]
     helmet = plan_slot(titan, db, cfg, _item(titan, "Helmet"), "balanced", weights)
     regen = next(a for a in helmet.affixes if "Regeneration" in a.lines[0])
     assert 0 < regen.changes["recovery"] <= 100  # share of current recovery, not a blow-up vs. near zero

@@ -149,10 +149,22 @@ def test_the_answers_are_kept_in_the_build_profile(client, tmp_path):
     assert client.post("/api/leveling", json={"way": "build", "pace": "slow"}, headers=H).status_code == 400
 
 
-def test_the_switch_waits_for_what_the_main_skill_stands_on(titan, monk):
+def test_the_switch_waits_for_what_the_main_skill_stands_on(titan, monk, monkeypatch):
     """Besides its own gems the main skill needs buffs worth its damage, what it spends from other skills, and the
     Spirit all of them reserve."""
     engine, bp = monk
+    # In 1.0 the fixture reserves Spirit but gets no damage from Charge Regulation.
+    # Model a 20% loss so this still exercises the delayed switch and the early route.
+    group = next(g["group"] for g in engine.gems() if g["name"] == "Charge Regulation")
+    original = engine.what_if
+
+    def with_buff(*args, **kwargs):
+        out = original(*args, **kwargs)
+        if any(i == group for i, _ in kwargs.get("disable_gems") or []):
+            return out | {"CombinedDPS": out.get("CombinedDPS", 0) * 0.8}
+        return out
+
+    monkeypatch.setattr(engine, "what_if", with_buff)
     sw = leveling.switch(engine, leveling.MapProfile(rage=bp.rage).config(), trade=True)
     parts = {p["name"]: p for p in sw["parts"]}
     reg = parts["Charge Regulation"]

@@ -54,7 +54,7 @@ def test_jewels_on_a_build_and_taken_out():
     nothing = items["Jewel 54127"]
     d = jewels.describe(nothing["item"], effects[nothing["node"]])
     assert d["kind"] == "fromNothing" and d["keystone"] == "Resolute Technique"
-    assert {"name": "Unbending", "type": "notable"} in d["reached"]
+    assert {"name": "Breaking Blows", "type": "notable"} in d["reached"]
     lost = items["Jewel 2491"]
     d = jewels.describe(lost["item"], effects[lost["node"]])
     assert d["kind"] == "radiusMods" and all(g["count"] > 0 for g in d["grants"])
@@ -64,6 +64,7 @@ def test_jewels_on_a_build_and_taken_out():
     with e.without_jewel("Jewel 54127"):
         # the nodes taken through From Nothing go with it, and what they gave
         assert len(e.allocated_nodes()) < len(tree)
-        assert e.what_if()["Life"] < before["Life"]
+        assert e.what_if()["DurationMod"] < before["DurationMod"]
     assert sorted(n["id"] for n in e.allocated_nodes()) == tree
+    assert e.what_if()["DurationMod"] == before["DurationMod"]
     assert e.what_if()["Life"] == before["Life"] and e.what_if()["CombinedDPS"] == before["CombinedDPS"]

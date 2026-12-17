@@ -1846,18 +1846,20 @@ def _tree_graph_with_icons() -> dict:
 
 
 TREE_DATA = gamedata.ROOT / "pob2" / "src" / "TreeData"
-TREE_ART = re.compile(r"[\w-]+\.dds\.zst")
+TREE_ART = re.compile(r"[\w-]+\.(?:dds\.zst|webp)")
 
 
 @app.get("/api/tree/art/{version}/{file}")
 def tree_art(version: str, file: str, request: Request):
     """One of PoB's tree textures (the game's art, zstd-packed DDS) as it is: the browser unpacks zstd itself
     (Content-Encoding), the page decodes the DDS. 406 for a browser without zstd: the page then draws without art."""
-    if not re.fullmatch(r"[\w.]+", version) or not TREE_ART.fullmatch(file):
+    if not re.fullmatch(r"[0-9]+_[0-9]+", version) or not TREE_ART.fullmatch(file):
         raise HTTPException(404, "нет такой текстуры")
     path = TREE_DATA / version / file
     if not path.is_file():
         raise HTTPException(404, "нет такой текстуры")
+    if file.endswith(".webp"):
+        return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "max-age=604800"})
     if "zstd" not in request.headers.get("accept-encoding", ""):
         raise HTTPException(406, "браузер не распаковывает zstd")
     return FileResponse(path, media_type="application/octet-stream",

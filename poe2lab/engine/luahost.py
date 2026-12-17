@@ -13,7 +13,7 @@ DEFAULT_POB_ROOT = REPO_ROOT / "pob2"
 # The PoB-PoE2 commit poe2lab is tested with (the pob2 submodule). Without git it is downloaded as an archive of this
 # exact commit; tests check that it matches the submodule.
 POB_REPO = "PathOfBuildingCommunity/PathOfBuilding-PoE2"
-POB_COMMIT = "ce566eac45ea8a86477f513c7ee65a1ebe60014e"
+POB_COMMIT = "01b8050f86f9bb5ec4680b0e27106b343ed95b48"
 
 
 class LuaError(RuntimeError):
