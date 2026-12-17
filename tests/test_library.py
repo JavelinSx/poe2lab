@@ -68,3 +68,29 @@ def test_a_builds_min_stage_lives_beside_it(lib):
     assert not library.min_path(name).exists()
     with pytest.raises(library.LibraryError):
         library.clear_min(name)
+
+
+def test_pob_link_uses_local_save_only_and_keeps_last_good_copy(lib, tmp_path):
+    from poe2lab.engine.pobcode import decode_pob_code
+    source = tmp_path / "pob" / "Saved in PoB.xml"
+    xml = decode_pob_code(CODE)
+    source.write_text(xml, encoding="utf-8")
+    choice, = library.pob_choices()
+    with pytest.raises(library.LibraryError):
+        library.link_pob("guide", str(source))
+    library.link_pob("guide", choice["id"])
+    assert not library.linked_pob("guide")["changed"]
+    old = library.main_path("guide").read_bytes()
+    source.write_text("<PathOfBuilding2>", encoding="utf-8")
+    assert library.linked_pob("guide")["changed"]
+    with pytest.raises(library.LibraryError):
+        library.link_pob("guide", choice["id"])
+    assert library.main_path("guide").read_bytes() == old
+    source.unlink()
+    assert library.linked_pob("guide")["missing"]
+    source.write_text(xml.replace('level="95"', 'level="94"', 1), encoding="utf-8")
+    library.link_pob("guide", choice["id"])
+    assert library.describe_file(library.main_path("guide"))["level"] == 94
+    library.set_main("guide", CODE)
+    assert library.linked_pob("guide") is None
+    assert library.describe_file(source)["level"] == 94

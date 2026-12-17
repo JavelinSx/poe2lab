@@ -1106,9 +1106,13 @@ tr.dense .fit-chips { margin-top: 2px; }
 .q-fixed { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
 .lr-to { padding: 4px 0; font-weight: 600; }
 .lr-tips { margin: 0; padding-left: 18px; }
-.lr-wizard { width: min(760px, 94vw); }
-.lr-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
-.lr-tiles.two { grid-template-columns: 1fr 1fr; }
+.ask.lr-wizard { width: min(1040px, 100%); max-width: 100%; max-height: 100%; overflow-y: auto; }
+.lr-wizard > :not(.lr-tiles) { flex-shrink: 0; }
+.lr-wizard .lr-tiles { min-height: min(130px, 38vh); overflow-y: auto; overscroll-behavior: contain; padding: 3px; }
+.lr-wizard .lr-tile { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.lr-tile-skills { flex-wrap: wrap; justify-content: center; }
+.lr-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr)); gap: 8px; }
+.lr-tiles.two { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
 .lr-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 10px; text-align: center; border-radius: 10px;
   background: var(--panel-2); border: 1px solid var(--line); color: var(--text); cursor: pointer; font-weight: 400; }
 .lr-tile:hover, .lr-tile.active { border-color: var(--gold); }
@@ -1692,7 +1696,18 @@ div.eg-q-mod { user-select: none; }
 .dm-mirror { fill: #bfe8ff; stroke: #000; stroke-width: 1; }
 .dm-panel { max-height: 720px; overflow: auto; }
 .dm-skill { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
-.dm-skill.off { opacity: .55; }
+.dm-skill.off:not([open]) { opacity: .7; }
+.dm-skill > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
+.dm-skill > summary::after { content: "⌄"; margin-left: auto; color: var(--gold); }
+.dm-skill[open] > summary::after { transform: rotate(180deg); }
+.dm-skill[open] > summary { padding-bottom: 7px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.dm-skill > summary .ico { width: 52px; height: 52px; margin: 0; }
+.dm-skill > summary b { display: block; overflow-wrap: anywhere; }
+.dm-elements { display: flex; flex-wrap: wrap; gap: 2px 9px; margin-top: 3px; }
+.dm-elements .Fire { color: #ff9878; }
+.dm-elements .Cold { color: #86d8ff; }
+.dm-elements .Lightning { color: #ffda75; }
+.dm-elements .Chaos { color: #d3a0ff; }
 .dm-skill input[type=number] { width: 70px; }
 .dm-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .dm-kpis { gap: 12px; flex-wrap: wrap; }
@@ -1798,7 +1813,8 @@ div.eg-q-mod { user-select: none; }
 .cg-node.linking { outline: 2px solid var(--accent); }
 .cg-head { display: flex; flex-wrap: wrap; gap: 6px; cursor: grab; user-select: none; touch-action: none; }
 .cg-skill { display: inline-flex; align-items: center; gap: 4px; }
-.cg-skill .ico { width: 22px; height: 22px; }
+.cg-skill { min-width: 0; overflow-wrap: anywhere; }
+.cg-skill .ico { width: 66px; height: 66px; }
 .cg-sups { display: flex; flex-wrap: wrap; gap: 3px; }
 .cg-sups .ico { width: 18px; height: 18px; opacity: .85; }
 .cg-chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -1849,3 +1865,18 @@ div.eg-q-mod { user-select: none; }
 .dm-replay input[type=range] { width:100%; margin:0; accent-color:var(--gold); }
 
 .dm-arena.pending { opacity:.55; pointer-events:none; }
+
+.pob-source { padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--gold-bg); }
+.pob-source select { width:100%; min-width:0; }
+.ch-dialog { max-height:90vh; overflow:auto; }
+#pob-link-state { max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
+.pc-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.pc-actions .ws-go { white-space:nowrap; justify-content:center; }
+.pc-dialog { width:min(460px,90vw); color:var(--text); max-height:90vh; overflow:auto; }
+.pc-dialog::backdrop { background:#05080dcc; }
+.pc-list { display:grid; gap:6px; max-height:44vh; overflow:auto; }
+.pc-row { display:flex; align-items:center; gap:12px; border:1px solid var(--line); padding:10px; border-radius:8px; cursor:pointer; overflow-wrap:anywhere; }
+.pc-row:has(:checked),.pc-row:hover { background:var(--gold-bg); border-color:var(--gold); }
+.pc-row input { accent-color:var(--gold); }
+.pc-dialog .hidden { display:none; }
+@container main (max-width:760px) { .ws-paste .pc-actions { grid-column:1/-1; } .pc-actions .ws-go { flex:auto; } }

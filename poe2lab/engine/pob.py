@@ -49,6 +49,8 @@ function _poe2lab_numbers(t)
       res.DpsFromMinions = 1
     end
   end
+  -- Some utility skills have no damage output, or a non-finite one filtered above.
+  res.CombinedDPS = res.CombinedDPS or 0
   return dkjson.encode(res)
 end
 
@@ -1019,7 +1021,7 @@ for id, node in pairs(spec.nodes) do
       end
     end
     local ts = node.targetSize or {}
-    nodes[#nodes + 1] = { id = id, x = node.x, y = node.y, type = node.type, name = node.dn or "", icon = node.icon or "",
+    nodes[#nodes + 1] = { id = id, x = node.x, y = node.y, type = node.type, name = node.dn or "", icon = node.icon or "", iconArt = atlas(node.icon),
       sz = ts.width or 0, fs = ts.overlay and ts.overlay.width or 0, fr = frameOf(node.overlay), jewel = jewel,
       stats = _poe2lab_array(node.sd or {}), asc = node.ascendancyName or "", alloc = node.alloc and true or false,
       cost = cost, drop = drop, mode = node.allocMode or 0, wc = wc, glob = global(node) and true or false,

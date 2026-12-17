@@ -379,6 +379,13 @@ return _poe2lab_json(env and env.player.modDB:Sum("BASE", nil, "SurroundedMinimu
                 "returnAfter": beyond["returnAfter"],
                 "sustained": "Sustained" in types and "Projectile" not in types,  # a storm that stands and strikes
                 "travel": bool(types & {"Travel", "Movement"}),
+                "damageTypes": [
+                    el for el, dots in (("Physical", ("BleedDPS",)), ("Fire", ("IgniteDPS", "BurningGroundDPS")),
+                                     ("Cold", ()), ("Lightning", ()), ("Chaos", ("PoisonDPS", "CausticGroundDPS")))
+                    if any(_num(o, hand + el + "HitAverage") > 0 for hand in ("", "MainHand.", "OffHand."))
+                    or any(_num(o, key) > 0 for key in dots)
+                    or _num(o, el + "Dot") > 0
+                ],
                 "types": sorted(types), "supports": supports, "inAura": aura and kind == "curse",
                 "warcry": "Warcry" in types, "applies": applies + (build_applies if kind == "damage" else []),
                 "corpses": corpses and a["name"] == CORPSE_SKILL,  # exploded by each warcry, on a pack

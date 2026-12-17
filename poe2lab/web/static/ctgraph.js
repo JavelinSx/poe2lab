@@ -26,7 +26,7 @@ const cgCondName = (v) => {
 
 // where each group stands: the author's place, else a grid (the main group first)
 // a card's height before it is drawn (the page's own estimate when its cards hold more)
-const cgHeight = (grp) => (CG.height ? CG.height(grp) : 84 + 26 * Math.max(1, grp.actives.length));
+const cgHeight = (grp) => (CG.height ? CG.height(grp) : 84 + 72 * Math.max(1, grp.actives.length));
 function cgPlaces(groups, g) {
   const order = [...groups].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
   const out = {};

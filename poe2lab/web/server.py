@@ -485,6 +485,8 @@ def status():
     cfg = LLMConfig.current()
     return {"loaded": session.engine is not None, "build": session.path.stem if session.path else None,
             "buildChanged": session.engine is not None and session.file_changed(),
+            "pobSource": library.linked_pob(session.path.stem) if session.main and session.path else None,
+            "editing": session.plan is not None,
             "llm": {"configured": cfg is not None, "model": cfg.model if cfg else None,
                     "provider": cfg.provider if cfg else None},
             "version": STARTED_VERSION, "current": feedback.version()}
@@ -961,6 +963,7 @@ def _summary():
             "kind": "pob" if session.path.suffix.lower() == ".xml" else "code",
             # the player's own character (what all this is about) and the build it follows, when there is one
             "main": library.describe_file(session.main) if session.main else None,
+            "pobSource": library.linked_pob(session.path.stem) if session.main else None,
             "guide": library.describe_file(session.path) if session.main else None,
             # the build's own description (PoB's Notes tab): how its author links the skills, when they wrote it
             "pobNotes": _pob_notes()}
@@ -1014,6 +1017,50 @@ def clear_main():
         return _json(_summary())
 
 
+@app.post("/api/pob/connect")
+def pob_connect():
+    from poe2lab.pobimport import window
+    return {"job": window.start()}
+
+
+@app.post("/api/pob/cancel")
+def pob_cancel(job: str):
+    from poe2lab.pobimport import window
+    with window.lock:
+        if job == window.job:
+            window.job = None
+            window.stage = "closed"
+            window.characters, window.saved = [], None
+    return {"ok": True}
+
+
+@app.post("/api/pob/characters")
+def pob_characters(job: str, index: int | None = None):
+    from poe2lab.pobimport import window
+    with window.lock:
+        result = _errors(lambda: window.request(job, index))
+        code = result.pop("code")
+        if code:
+            with session.lock:
+                result.update(_add_build("", code))
+            window.saved = None
+            window.stage = "closed"
+        return result
+
+
+@app.get("/api/pob/saves")
+def pob_saves():
+    return library.pob_choices()
+
+
+@app.delete("/api/character/source")
+def unlink_character(build: str):
+    with session.lock:
+        session.require(build)
+        library.unlink_pob(session.path.stem)
+        return {"ok": True}
+
+
 @app.post("/api/pob/open")
 def pob_open(empty: bool = False):
     """Path of Building for updating the open build: started with it open, or the running window brought forward.
@@ -1026,20 +1073,34 @@ def pob_open(empty: bool = False):
 
 
 class ReloadRequest(BaseModel):
+    source: str = ""
+    automatic: bool = False
     code: str = ""  # a newer PoB code or pobb.in link for a code build; empty: read the build file again
 
 
 @app.post("/api/reload")
-def reload_build(req: ReloadRequest):
+def reload_build(req: ReloadRequest, build: str | None = None):
     """The same build after the player changed gear or tree in the game: a PoB-saved build is read again from PoB's
     file, a code build takes the new code. Name, profile and main skill stay; the answer says what changed."""
     with session.lock:
-        session.require()
+        session.require(build)
+        if req.automatic or req.source:
+            if not build or req.code or session.plan is not None:
+                raise HTTPException(409, "Сначала сохрани или сбрось изменения билда")
+        if req.automatic:
+            if req.source:
+                link = library.linked_pob(build)
+                if not link or link["id"] != req.source or not link["changed"]:
+                    raise HTTPException(409, "Сохранение уже обработано или отключено")
+            elif session.main or session.path.suffix.lower() != ".xml" or not session.file_changed():
+                raise HTTPException(409, "Нет нового сохранения PoB")
         name, e = session.path.stem, session.engine
         before = capture_build(e, session.profile)
         skill_name, had_plan = e.main_skill(), session.plan is not None
         group = e.info()["mainSocketGroup"]
-        if req.code.strip():
+        if req.source:
+            _errors(lambda: library.link_pob(name, req.source))
+        elif req.code.strip():
             try:  # the character is what changes in the game; the build it follows stays as recorded
                 library.set_main(name, req.code) if session.main else library.replace(name, req.code)
             except library.LibraryError as err:
@@ -1842,6 +1903,8 @@ def _tree_graph_with_icons() -> dict:
     for n in graph["nodes"]:
         file = icons._file_name(n.pop("icon")) if n.get("icon") else ""
         n["img"] = file if file in have else ""
+        if n["img"]:
+            n.pop("iconArt", None)
     return graph
 
 
@@ -4158,6 +4221,6 @@ app.mount("/icons", StaticFiles(directory=icons.ICONS, check_dir=False), name="i
 def index():
     # version static URLs by modification time so browsers never run a stale script
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    for name in ("app.js", "ctor.js", "i18n.js", "pob_labels.js", "treeart.js", "app.css"):
+    for name in ("app.js", "ctor.js", "i18n.js", "pob_labels.js", "treeart.js", "ctgraph.js", "dummy.js", "arena.js", "app.css"):
         html = html.replace(f"/static/{name}", f"/static/{name}?v={int((STATIC / name).stat().st_mtime)}")
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})

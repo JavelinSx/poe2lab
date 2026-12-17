@@ -42,6 +42,7 @@ TABS.dummy = async (view) => {
   if (DM.build !== state.build.name || !DM.sc) {
     DM.res = DM.compare = DM.camera = null;
     DM.build = state.build.name;
+    DM.expanded = new Set();
     // the layout kept for the build (it is every number's damage), else this browser's older one, else the default
     let local = null;
     try { local = JSON.parse(localStorage.getItem(dmKey()) || "null"); } catch (_) { local = null; }
@@ -52,7 +53,12 @@ TABS.dummy = async (view) => {
     for (const [k, v] of Object.entries(fresh.curses)) if (!DM.sc.curses[k]) DM.sc.curses[k] = v;
   }
   const root = h("div", { class: "stack dm" });
-  const draw = () => root.replaceChildren(dmHead(draw), h("div", { class: "dm-main" }, dmField(draw), dmPanel(draw)), dmResult());
+  const draw = () => {
+    const scroll = root.querySelector(".dm-panel")?.scrollTop || 0;
+    const panel = dmPanel(draw);
+    root.replaceChildren(dmHead(draw), h("div", { class: "dm-main" }, dmField(draw), panel), dmResult());
+    panel.scrollTop = scroll;
+  };
   DM.redraw = draw;
   draw();
   dmCalc();
@@ -271,6 +277,21 @@ function dmPanel(draw) {
   // the damaging skills, and the warcries with none of their own: how often they go off counts (for each warcry
   // recently, the corpses each one explodes)
   const dmg = DM.cat.filter((s) => s.kind === "damage" || s.kind === "warcry");
+  const skill = (s, enabled, ...controls) => {
+    const expanded = DM.expanded ??= new Set();
+    const elements = s.damageTypes || [];
+    return h("details", { class: "dm-skill" + (enabled ? "" : " off"), open: expanded.has(s.id),
+      ontoggle: ({ target }) => {
+        if (!target.isConnected) return;
+        if (target.open) expanded.add(s.id);
+        else expanded.delete(s.id);
+      } },
+      h("summary", {}, icon(s.name) || h("span", { class: "ico" }, "◆"),
+        h("span", {}, h("b", {}, trName(s.name)), h("span", { class: "dm-elements small muted" },
+          elements.length ? elements.map((el) => h("span", { class: el }, t("dmgFull_" + el)))
+            : t(s.kind === "damage" ? "dmUnknownDamage" : "dmNoHit")))),
+      h("div", { class: "stack" }, ...controls));
+  };
   const card = (s, i) => {
     const p = sc.skills[s.id];
     const color = DM_SKILL_COLORS[i % DM_SKILL_COLORS.length];
@@ -296,9 +317,9 @@ function dmPanel(draw) {
     const facts = [s.projectile ? t("dmProj", s.projectiles, s.pierce >= 100 ? t("dmPierceAll") : s.pierce ? t("dmPierceN", s.pierce) : "") : t("dmArea", fmt(s.radius || s.radius2 || 1, 1)),
       s.returns ? t("dmReturns") : null, s.cooldown ? t("dmCd", fmt(s.cooldown, 2)) : t("dmSpeed", fmt(s.speed, 2)),
       s.kind === "warcry" ? t("dmWarcryOnly") : t("dmPerUse", fmt(s.perUse))].filter(Boolean).join(" · ");
-    return h("div", { class: "dm-skill" + (p.on ? "" : " off") },
+    return skill(s, p.on,
       h("div", { class: "row" }, h("input", { type: "checkbox", checked: p.on, onchange: (e) => { p.on = e.target.checked; dmChanged(); } }),
-        h("span", { class: "dm-dot", style: `background:${color}` }), gemName(s.name), s.triggered ? h("span", { class: "chip tag small" }, t("dmTriggered")) : null,
+        h("span", { class: "dm-dot", style: `background:${color}` }), trName(s.name), s.triggered ? h("span", { class: "chip tag small" }, t("dmTriggered")) : null,
         weaponSetPicker(s.group, s.boundSet, s.fixedSet)),
       h("div", { class: "muted small" }, facts),
       s.crystal ? h("div", { class: "muted small", title: t("dmCrystalHint") }, t("dmCrystals", s.crystal.perUse, fmt(s.crystal.life),
@@ -322,12 +343,12 @@ function dmPanel(draw) {
   };
   const curses = DM.cat.filter((s) => s.kind === "curse").map((s) => {
     const p = sc.curses[s.id];
-    return h("div", { class: "dm-skill" + (p.on ? "" : " off") }, h("div", { class: "row" },
-      h("input", { type: "checkbox", checked: p.on, onchange: (e) => { p.on = e.target.checked; dmChanged(); } }), gemName(s.name),
+    return skill(s, p.on, h("div", { class: "row" },
+      h("input", { type: "checkbox", checked: p.on, onchange: (e) => { p.on = e.target.checked; dmChanged(); } }), trName(s.name),
       h("span", { class: "muted small" }, s.inAura ? t("dmAura", fmt(s.radius, 1)) : t("dmZone", fmt(s.radius, 1)))));
   });
   const mirror = DM.cat.find((s) => s.kind === "mirror");
-  const mirrors = mirror ? h("div", { class: "dm-skill" }, h("div", { class: "row" }, gemName(mirror.name),
+  const mirrors = mirror ? skill(mirror, true, h("div", { class: "row" },
     h("span", { class: "muted small" }, t("dmMirrorRate", fmt(mirror.cooldown, 2), sc.mirrors.length))),
   h("label", { class: "row small", title: t("dmMirrorCopiesHint", mirror.copies) }, t("dmMirrorCopies"),
     h("input", { type: "number", min: 1, max: 20, value: sc.mirrorCopies || mirror.copies, style: "width:56px",

@@ -266,6 +266,79 @@ function wsTile(kind, key, ic, extra = null) {
       extra));
 }
 
+function connectPob() {
+  const message = h("div", {role:"status", class:"sub"}, t("pcStarting"));
+  const body = h("div", {class:"stack"});
+  const modal = h("dialog", {class:"card pc-dialog"}, h("div", {class:"stack"},
+    h("h3",{},t("pcTitle")), message, body,
+    h("div",{class:"small muted"},t("pcPrivacy")),
+    h("button",{class:"ghost small",onclick:()=>modal.close()},t("cancel"))));
+  document.body.append(modal);
+  modal.showModal();
+  const previousTitle = document.title;
+  let activeJob;
+  modal.onclose = () => {
+    if (document.title.startsWith("PoE2Lab ")) document.title = previousTitle;
+    if (activeJob) api("/api/pob/cancel?job="+activeJob,{method:"POST"}).catch(()=>{});
+    modal.remove();
+  };
+  async function run() {
+    body.replaceChildren();
+    message.textContent = t("pcStarting");
+    try {
+      const {job} = await api("/api/pob/connect",{method:"POST"});
+      if (!modal.open) return;
+      activeJob = job;
+      document.title = "PoE2Lab "+job.slice(0,10)+" · "+t("pcTitle");
+      const url = "/api/pob/characters?job="+encodeURIComponent(job);
+      let choice = null, importing = 0;
+      while(modal.open) {
+        const r = await api(url+(choice===null?"":"&index="+choice),{method:"POST"});
+        choice = null;
+        if(r.stage==="done") {
+          activeJob = null;
+          window.focus();
+          if(modal.open) { modal.close(); await openBuild(r.name); }
+          else loadBuildList();
+          return;
+        }
+        if(!modal.open) return;
+        if(r.stage==="failed" || r.stage==="closed") throw new Error(t("pcFailed"));
+        if(r.stage==="choose") {
+          window.focus();
+          message.textContent=t("pcChoose");
+          const list=h("div",{class:"pc-list"});
+          const submit=h("button",{class:"primary hidden"},t("pcImport"));
+          body.replaceChildren(list,submit);
+          choice=await new Promise(resolve=>{
+            let selected;
+            r.characters.forEach((c,i)=>{
+              const radio=h("input",{type:"radio",name:"pob-character",onchange:()=>{
+                selected=i; submit.classList.remove("hidden");
+              }});
+              list.append(h("label",{class:"pc-row"},radio,h("span",{},h("b",{},c.name),
+                h("div",{class:"muted small"},[trName(c.class||"?"),t("level",c.level||0),c.league].join(" · ")))));
+            });
+            submit.onclick=()=>resolve(selected);
+            modal.addEventListener("close",()=>resolve(null),{once:true});
+          });
+          body.replaceChildren();
+          importing = Date.now();
+          message.textContent=t("pcImporting");
+          continue;
+        }
+        message.textContent=t(r.stage==="login"?"pcLogin":r.stage==="importing"?"pcImporting":"pcStarting");
+        if (r.stage==="importing" && importing) message.textContent += " " + Math.floor((Date.now()-importing)/1000) + " / 60 s";
+        await new Promise(resolve=>setTimeout(resolve,900));
+      }
+    } catch(e) {
+      message.textContent=e.message;
+      body.replaceChildren(h("button",{class:"primary",onclick:run},t("pcRetry")));
+    }
+  }
+  run();
+}
+
 function renderEmpty() {
   const mode = startMode();
   const code = h("input", { type: "text", class: "ws-input", placeholder: t("wsPastePh"), spellcheck: "false",
@@ -326,7 +399,8 @@ function renderEmpty() {
   $("#view").replaceChildren(h("div", { class: "ws" },
     h("div", { class: "ws-hero" }, h("span", { class: "ws-crest" }, I("gem")),
       h("div", {}, h("h1", {}, t("wsTitle")), h("p", {}, t("wsSub")))),
-    h("section", { class: "card ornate ws-paste" }, h("label", { class: "ws-wrap" }, I("scroll"), code), go,
+    h("section", { class: "card ornate ws-paste" }, h("label", { class: "ws-wrap" }, I("scroll"), code),
+      h("div",{class:"pc-actions"},go,h("button",{class:"ghost ws-go",onclick:connectPob},I("person"),t("pcTitle"))),
       h("div", { class: "hint ws-paste-hint" }, t("wsPasteHint"))),
     modes,
     ...(mode === "make" ? make() : view())));
@@ -743,7 +817,7 @@ async function openBuild(name, group, skill) {
     loadBuildList();
     const build = state.build;
     await preload(true);  // every tab worked out first (or the player opens it at once)
-    if (state.build === build) switchTab(state.tab);
+    if (state.build === build) { switchTab(state.tab); checkBuildFile(); }
   } catch (e) {
     $("#view").replaceChildren(h("div", { class: "empty" }, h("h2", {}, t("openFailed")), h("p", { class: "muted" }, e.message)));
   }
@@ -762,6 +836,9 @@ function renderHeader() {
   $("#bh-controls").classList.remove("hidden");
   $("#tabs").classList.remove("hidden");
   $("#bh-name").textContent = b.name;
+  $("#pob-link-state")?.remove();
+  if (b.pobSource) $("#bh-name").after(h("button", { id:"pob-link-state", class:"chip small"+(b.pobSource.missing?" bad":" ok"),
+    title:t("pobLocalHint"),onclick:characterDialog }, (b.pobSource.missing?t("pobUnavailable"):"PoB")+" · "+b.pobSource.name));
   document.title = `${b.name} · poe2lab`;
   $("#bh-menu").title = t("bhMenu");
   $("#bh-menu").setAttribute("aria-label", t("bhMenu"));
@@ -803,6 +880,47 @@ ${all}`, onclick: () => switchTab("dummy") },
 // ---------- the character and the build brought up to date: one dialog, a PoB code pasted at once ----------
 // With the player's character in the build the code updates it; without one it is either the player's character
 // (the build becomes the guide) or the build's own newer code. A build saved in PoB is updated in PoB.
+function pobSourcePicker(b, close) {
+  const panel = h("div", { class: "stack pob-source" });
+  const status = h("div", { class: "small muted" }, t("chLoading"));
+  const select = h("select", { "aria-label": t("pobLocal") });
+  const link = h("button", { class: "primary small", disabled: true, onclick: async () => {
+    link.disabled = true;
+    try {
+      await applyReload("", select.value);
+      close();
+      toast(t("pobLinked"), true);
+    } catch (e) { toast(e.message); link.disabled = false; }
+  } }, t("pobLink"));
+  async function refresh() {
+    try {
+      const saves = await api("/api/pob/saves");
+      select.replaceChildren(...saves.map(f=>h("option", { value:f.id, selected:f.id===b.pobSource?.id },
+        f.folder + "/" + f.name + " · " + who(f) + " · " + new Date(f.saved*1000).toLocaleString(locale()))));
+      link.disabled = select.hidden = !saves.length;
+      status.textContent = t(saves.length ? "pobLocalHint" : "pobNoSaves");
+    } catch(e) { status.textContent=e.message; }
+  }
+  panel.append(h("div",{class:"row"},h("b",{},t("pobLocal")),
+    h("button",{class:"ghost small",onclick:refresh},t("refresh"))), status, select,
+    h("div",{class:"row"},link));
+  if(b.pobSource) panel.append(h("div",{class:"row small"},
+    (b.pobSource.missing ? t("pobUnavailable") : t("pobLinked"))+" · "+b.pobSource.name,
+    h("button",{class:"ghost small",onclick:async()=>{
+      try {
+        await api("/api/character/source?"+buildQuery(),{method:"DELETE"});
+        if (state.build?.name === b.name) {
+          state.build.pobSource = null;
+          $("#pob-link-state")?.remove();
+        }
+        close();
+        toast(t("pobUnlinked"), true);
+      } catch(e) { toast(e.message); }
+    }},t("pobUnlink"))));
+  refresh();
+  return panel;
+}
+
 function characterDialog() {
   const b = state.build;
   let kind = "main";  // what the pasted code is when the build has no character yet: "main" or "build"
@@ -849,13 +967,16 @@ function characterDialog() {
   // no character yet: what the code is - the player's character or the build's own newer version
   const pobBuild = h("div", { class: "stack hidden" }, h("div", { class: "sub" }, t("chPobBuild")),
     h("div", { class: "row" }, h("button", { class: "primary", onclick: () => { close(); updateViaPob(); } }, t("chPobUpdate"))));
-  const pasteBox = h("div", { class: "stack" }, h("div", { class: "row" }, openPob), pobNote, code);
+  const picker = pobSourcePicker(b, close);
+  const pasteBox = h("div", { class: "stack" }, picker,
+    h("div", { class: "row" }, h("b", {}, t("pobPaste")), openPob), pobNote, code);
   const kindSeg = b.main ? null : h("div", { class: "segmented ch-kind" }, [["main", t("chKindMain")], ["build", t("chKindBuild")]].map(([k, text]) =>
     h("button", { class: k === kind ? "active" : "", onclick: (e) => {
       kind = k;
       kindSeg.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === e.currentTarget));
       const viaPob = kind === "build" && b.kind === "pob";  // a build saved in PoB changes only in PoB
       pobBuild.classList.toggle("hidden", !viaPob);
+      picker.classList.toggle("hidden", kind !== "main");
       pasteBox.classList.toggle("hidden", viaPob);
       put.classList.toggle("hidden", viaPob);
       put.textContent = label();
@@ -876,7 +997,7 @@ function characterDialog() {
     h("div", { class: "row" }, put, drop, h("button", { class: "ghost", onclick: close }, t("cancel")))));
   document.body.append(back);
   document.addEventListener("keydown", onKey, true);
-  code.focus();
+  picker.querySelector("button").focus();
 }
 
 // The build's own actions in one menu: bring it up to date (or put the player's character in), write it into the
@@ -899,8 +1020,11 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".bh-menu-wrap
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#bh-menu-list").classList.contains("hidden")) openBuildMenu(false); });
 
 // ---------- build update: the character changed in the game -> a newer PoB file or code -> what changed ----------
-async function applyReload(code) {
-  const { changes, ...build } = await api("/api/reload", { method: "POST", body: { code } });
+async function applyReload(code, source = "", automatic = false) {
+  const current = state.build;
+  const { changes, ...build } = await api("/api/reload?"+buildQuery(), { method: "POST", body: { code, source, automatic } });
+  if (state.build !== current) return;
+  if (automatic && source && !current.pobSource) build.pobSource = null;
   state.build = build;
   state.chat = [];
   state.changes = { ...changes, build: build.name };
@@ -970,10 +1094,36 @@ async function updateViaPob() {
 
 // PoB saved the build again (the player re-imported the character): offer the update when they come back here
 async function checkBuildFile() {
-  if (!state.build || (document.hidden && !state.pobGuide)) return;
+  if (!state.build || checkBuildFile.busy || (document.hidden && !state.pobGuide)) return;
+  const current = state.build;
+  checkBuildFile.busy = true;
   try {
     const s = await api("/api/status");
+    if (state.build !== current || s.build !== current.name) return;
     const box = $("#build-notice");
+    const link = s.pobSource;
+    if (current.pobSource?.missing !== link?.missing || current.pobSource?.id !== link?.id) {
+      current.pobSource = link;
+      renderHeader();
+    }
+    const showing = !$("#tabs").classList.contains("hidden");
+    if (showing && !s.editing && !state.pobGuide && !document.querySelector('[role="dialog"]') &&
+        !document.activeElement?.matches("textarea,input,[contenteditable=true]") &&
+        (link?.changed || (s.buildChanged && current.kind === "pob" && !current.main))) {
+      try {
+        await applyReload("",link?.id || "",true);
+        toast(t("pobUpdated"),true);
+      } catch (e) {
+        box.replaceChildren(h("span",{},e.message));
+        box.classList.remove("hidden");
+      }
+      return;
+    }
+    if (link?.changed && s.editing) {
+      box.replaceChildren(h("span",{},t("pobDeferred")));
+      box.classList.remove("hidden");
+      return;
+    }
     if (state.pobGuide) {
       if (state.pobGuide !== state.build.name) { state.pobGuide = null; box.classList.add("hidden"); return; }
       if (s.buildChanged) { state.pobGuide = null; await reloadFromFile(); }
@@ -987,6 +1137,7 @@ async function checkBuildFile() {
       box.classList.add("hidden");
     }
   } catch (_) { /* the server is restarting */ }
+  finally { checkBuildFile.busy = false; }
 }
 window.addEventListener("focus", checkBuildFile);
 document.addEventListener("visibilitychange", checkBuildFile);
@@ -4780,6 +4931,7 @@ function openTreeViewer(graph, tree, asc, opts = {}) {
     if (!art.version) return;
     const wants = [];
     for (const f of Object.values(graph.frames || {})) for (const st of ["alloc", "path", "unalloc"]) if (f[st]) wants.push(want(f[st], PIC));
+    for (const n of graph.nodes) if (n.iconArt) wants.push(want(n.iconArt, PIC));
     for (const n of graph.nodes) if (n.jewel && n.jewel.art) wants.push(want(n.jewel.art, PIC));
     loadTreeArt(art.version, wants, scheduleDraw);
   };
@@ -5016,7 +5168,7 @@ function openTreeViewer(graph, tree, asc, opts = {}) {
       if (x < -r || y < -r || x > w + r || y > hgt + r) continue;  // off screen
       const status = n.alloc ? takenColor(n) : growth.has(n.id) ? C.hint : road.has(n.id) ? "rgba(77,163,255,.6)"
         : useful.has(n.id) ? "rgba(77,163,255,.3)" : null;
-      const img = r >= 5 ? picture(n.img) : null;
+      const img = r >= 5 ? (picture(n.img) || treeArt(want(n.iconArt, PIC))) : null;
       // the frame, at PoB's size for the node's type (sz: the icon's width, fs: the frame's), scaled to the icon
       const frame = r >= 4 ? treeArt(frameWant(n, n.alloc ? "alloc" : n === hover ? "path" : "unalloc")) : null;
       if (frame) {
@@ -5625,7 +5777,7 @@ function renderSkillsBuild(r) {
       return h("div", { class: "stack cg-extra" }, headNums(grp.g), triggerBlock(grp.g),
         sups.length ? h("div", { class: "sk-pills" }, sups.map((x) => supportPill(x, grp.g))) : null);
     },
-    height: (grp) => 110 + 26 * grp.actives.length + 31 * grp.gems.filter((x) => x.support).length }));
+    height: (grp) => 110 + 72 * grp.actives.length + 31 * grp.gems.filter((x) => x.support).length }));
   drawCanvas();
   const detail = h("details", { class: "sk-detail" }, h("summary", { class: "section-title" }, t("skDetailCards")), grid);
   return [skillLinksCard(), canvas, items, detail].filter(Boolean);
@@ -7100,5 +7252,6 @@ function auList(id, auto, autoNodes, kinds) {
     try { state.build = await api("/api/build"); renderHeader(); switchTab(wanted ? state.tab : "overview"); } catch (_) { /* reopen from the list */ }
   }
   await loadBuildList();
+  checkBuildFile();
   loadLeagues();
 })();

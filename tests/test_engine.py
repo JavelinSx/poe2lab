@@ -128,3 +128,9 @@ def test_a_dropped_engine_gives_its_memory_back():
     with pytest.raises(LuaError):
         host.run("return 1")
     host.close()  # twice is harmless
+
+
+def test_missing_or_nonfinite_skill_dps_keeps_other_skills_readable(engine):
+    for output in ("{}", "{CombinedDPS = 0/0}", "{CombinedDPS = math.huge}"):
+        assert engine._json(f"return _poe2lab_numbers({output})")["CombinedDPS"] == 0
+    assert engine._json("return _poe2lab_numbers({Minion={CombinedDPS=5}, ActiveMinionLimit=3})")["CombinedDPS"] == 15

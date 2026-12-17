@@ -5,6 +5,7 @@ mistake can be undone by moving the file back. A build can hold the player's own
 (builds/<name>.main.txt, a PoB code): the build is then the guide, the character what the analysis works on. Builds saved inside PoB are PoB's files: they are only hidden from
 the list, never deleted. Favourites and hidden builds live next to the other per-user settings
 (%APPDATA%/poe2lab/library.json)."""
+import hashlib
 import json
 import os
 import re
@@ -13,7 +14,7 @@ import urllib.request
 from pathlib import Path
 from xml.etree import ElementTree
 
-from .engine.pobcode import decode_pob_code
+from .engine.pobcode import decode_pob_code, encode_pob_code
 from .pobfiles import PROJECT_BUILDS, list_pob_builds
 
 TRASH = PROJECT_BUILDS / ".trash"
@@ -135,6 +136,71 @@ def main_path(name: str) -> Path:
     return PROJECT_BUILDS / f"{name}{MAIN_SUFFIX}"
 
 
+def _source_id(path: Path) -> str:
+    return hashlib.sha256(str(path.resolve()).encode()).hexdigest()
+
+
+def _revision(path: Path) -> str:
+    st = path.stat()
+    return f"{st.st_mtime_ns}-{st.st_size}"
+
+
+def _link_path(name: str) -> Path:
+    return main_path(name).with_suffix(".pob.json")
+
+
+def pob_sources():
+    """Only allow known saves. A browser cannot supply an arbitrary file path."""
+    hidden = set(_load()["hidden"])
+    for path in list_pob_builds():
+        if str(path) not in hidden and not path.is_symlink():
+            yield _source_id(path), path
+
+
+def pob_choices():
+    choices = []
+    for key, path in pob_sources():
+        info = describe_file(path)
+        if info and path.is_file():
+            choices.append(dict(info, id=key, name=path.stem, folder=path.parent.name, saved=path.stat().st_mtime))
+    return choices
+
+
+def linked_pob(name: str):
+    try:
+        link = json.loads(_link_path(name).read_text(encoding="utf-8"))
+        if _revision(main_path(name)) != link["copy"]:
+            return None
+        path = next((p for key, p in pob_sources() if key == link["id"]), None)
+        if not path:
+            return dict(link, missing=True, changed=False)
+        return dict(link, changed=_revision(path) != link["revision"], saved=path.stat().st_mtime)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def link_pob(name: str, source: str):
+    path = next((p for key, p in pob_sources() if key == source), None)
+    if path is None:
+        raise LibraryError("Сохранение PoB недоступно")
+    try:
+        revision = _revision(path)
+        xml = path.read_text(encoding="utf-8-sig")
+        root = ElementTree.fromstring(xml)
+        if root.tag != "PathOfBuilding2" or _revision(path) != revision:
+            raise LibraryError("Проверь сохранение PoB 2")
+        _describe(root)
+    except (OSError, UnicodeError, ElementTree.ParseError):
+        raise LibraryError("Не удалось прочитать сохранение PoB") from None
+    set_main(name, encode_pob_code(xml))
+    link = dict(id=source, name=path.stem, revision=revision, copy=_revision(main_path(name)))
+    _link_path(name).write_text(json.dumps(link, ensure_ascii=False), encoding="utf-8")
+
+
+def unlink_pob(name: str):
+    _link_path(name).unlink(missing_ok=True)
+
+
 def set_main(name: str, text: str) -> dict:
     """The player's character (a PoB code or pobb.in link) put next to the build `name`: the previous one to
     builds/.trash. Returns its class, ascendancy and level."""
@@ -146,6 +212,7 @@ def set_main(name: str, text: str) -> dict:
         TRASH.mkdir(parents=True, exist_ok=True)
         path.replace(TRASH / f"{time.strftime('%Y%m%d-%H%M%S')} {path.name}")
     path.write_text(code + "\n", encoding="utf-8")
+    unlink_pob(name)
     return info
 
 
@@ -188,6 +255,7 @@ def clear_main(name: str):
         raise LibraryError(f"у билда «{name}» нет своего персонажа")
     TRASH.mkdir(parents=True, exist_ok=True)
     path.replace(TRASH / f"{time.strftime('%Y%m%d-%H%M%S')} {path.name}")
+    unlink_pob(name)
 
 
 def save_profile(name: str, raw: dict):
@@ -210,7 +278,7 @@ def remove(name: str) -> str:
         return "hidden"
     TRASH.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    for src in (PROJECT_BUILDS / f"{name}.txt", PROJECT_BUILDS / f"{name}.profile.json", main_path(name), min_path(name)):
+    for src in (PROJECT_BUILDS / f"{name}.txt", PROJECT_BUILDS / f"{name}.profile.json", main_path(name), _link_path(name), min_path(name)):
         if src.exists():
             src.replace(TRASH / f"{stamp} {src.name}")  # a timestamp prefix: removing twice never overwrites
     _save(lib)

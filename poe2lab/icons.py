@@ -174,7 +174,7 @@ def art_file(path: str) -> str:
 
 
 def _file_name(icon_path: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", icon_path.lower().removesuffix(".dds")).strip("_") + ".png"
+    return re.sub(r"[^a-z0-9]+", "_", icon_path.lower().removesuffix(".dds").removesuffix(".png")).strip("_") + ".png"
 
 
 def build(game: Path | None = None) -> dict:
@@ -183,9 +183,13 @@ def build(game: Path | None = None) -> dict:
     if game is None or not BUN.is_file():
         raise GameDataError("нужны установленная игра и tools/ooz/bun_extract_file.exe")
     wanted: dict[str, str] = {}  # English name -> icon path in the game
+    passive_paths = set()
     for table, (name_col, icon_col) in SOURCES.items():
         for row in read_table(RAW / "data/balance" / f"{table}.datc64", [name_col, icon_col]):
             name, icon = row[name_col].strip(), row[icon_col].strip()
+            # Distinct passives can share a display name. The tree looks them up by path.
+            if table == "passiveskills" and icon.lower().endswith(".dds"):
+                passive_paths.add(icon.lower())
             if name and icon.lower().endswith(".dds"):
                 wanted.setdefault(name, icon)
     items = item_art() if (RAW / "data/balance/uniquestashlayout.datc64").is_file() else {}
@@ -205,8 +209,8 @@ def build(game: Path | None = None) -> dict:
         key = icon.lower()
         if key not in converted:
             src = RAW / key
-            convert = item_png if key in item_paths else dds_to_png
-            data = convert(src.read_bytes()) if src.is_file() else None
+            decoder = item_png if key in item_paths else dds_to_png
+            data = decoder(src.read_bytes()) if src.is_file() else None
             converted[key] = ""
             if data:
                 converted[key] = _file_name(key)
@@ -215,6 +219,7 @@ def build(game: Path | None = None) -> dict:
                 skipped += 1
         if converted[key]:
             index[name] = converted[key]
+    convert(game, passive_paths)
     INDEX.write_text(json.dumps(index, ensure_ascii=False, indent=0, sort_keys=True), encoding="utf-8")
     if items:
         (ICONS / "items.ok").write_text(f"{ART_VERSION} {len(items)}", encoding="utf-8")  # see gamedata.stale
