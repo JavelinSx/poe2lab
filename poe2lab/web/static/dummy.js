@@ -40,6 +40,7 @@ TABS.dummy = async (view) => {
   DM.mirrorSpread = r.mirrorSpread;
   DM.mix = r.mix || [];
   if (DM.build !== state.build.name || !DM.sc) {
+    DM.res = DM.compare = DM.camera = null;
     DM.build = state.build.name;
     // the layout kept for the build (it is every number's damage), else this browser's older one, else the default
     let local = null;
@@ -60,8 +61,14 @@ TABS.dummy = async (view) => {
 
 // recount after a change (the last one wins)
 function dmChanged(redraw = true) {
+  ++DM.token;
+  DM.res = null;
   dmSave();
   if (redraw && DM.redraw) DM.redraw();
+  else {
+    document.querySelector(".dm-arena")?.classList.add("pending");
+    document.querySelector(".dm-result")?.replaceWith(dmResult());
+  }
   clearTimeout(DM.timer);
   DM.timer = setTimeout(dmCalc, 250);
 }
@@ -81,7 +88,7 @@ async function dmCalc() {
       renderHeader();
       toast(t("mixChanged"), true);
     }
-  } catch (e) { DM.res = { error: e.message }; }
+  } catch (e) { if (token !== DM.token) return; DM.res = { error: e.message }; }
   const box = document.querySelector(".dm-result");
   if (box) box.replaceWith(dmResult());
   // the field anew: where the count stood the character, whether it is surrounded
@@ -136,6 +143,7 @@ function dmField(draw) {
   const NS = "http://www.w3.org/2000/svg";
   const el = (tag, attrs, ...kids) => { const e = document.createElementNS(NS, tag); for (const [a, v] of Object.entries(attrs)) e.setAttribute(a, v); kids.forEach((c) => c && e.append(c)); return e; };
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "dm-field" });
+  const at = sc.char || DM.res?.char || { x: 0, y: 0 };
   DM.fieldMap = { X, Y, el };
   for (let m = Math.ceil(DM_FIELD.x0); m <= DM_FIELD.x1; m++) svg.append(el("line", { x1: X(m), y1: 0, x2: X(m), y2: H, class: m % 5 ? "dm-grid" : "dm-grid5" }));
   for (let m = Math.ceil(DM_FIELD.y0); m <= DM_FIELD.y1; m++) svg.append(el("line", { x1: 0, y1: Y(m), x2: W, y2: Y(m), class: m % 5 ? "dm-grid" : "dm-grid5" }));
@@ -145,9 +153,13 @@ function dmField(draw) {
     node.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       node.setPointerCapture(e.pointerId);
-      const rect = svg.getBoundingClientRect(), scale = W / rect.width;
+      e.stopPropagation();
+      let moved = false;
       const move = (ev) => {
-        const mx = DM_FIELD.x0 + (ev.clientX - rect.left) * scale / k, my = DM_FIELD.y0 + (ev.clientY - rect.top) * scale / k;
+        const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse());
+        const mx = DM_FIELD.x0 + pt.x / k, my = DM_FIELD.y0 + pt.y / k;
+        moved = true;
+        svg.classList.add("dragging");
         set(+mx.toFixed(2), +my.toFixed(2));
         if (node.tagName === "rect") {
           node.setAttribute("x", X(mx) - 6); node.setAttribute("y", Y(my) - 6);
@@ -157,8 +169,10 @@ function dmField(draw) {
       const up = () => {
         node.removeEventListener("pointermove", move);
         node.removeEventListener("pointerup", up);
-        dmChanged();
+        node.removeEventListener("pointercancel", up);
+        if (moved) dmChanged();
       };
+      node.addEventListener("pointercancel", up);
       node.addEventListener("pointermove", move);
       node.addEventListener("pointerup", up);
     });
@@ -168,7 +182,7 @@ function dmField(draw) {
   DM.cat.filter((s) => s.kind === "curse").forEach((s) => {
     const p = sc.curses[s.id];
     if (!p || !p.on) return;
-    const cx = s.inAura ? 0 : p.x, cy = s.inAura ? 0 : p.y;
+    const cx = s.inAura ? at.x : p.x, cy = s.inAura ? at.y : p.y;
     svg.append(el("circle", { cx: X(cx), cy: Y(cy), r: (s.radius || 2) * k, class: "dm-curse" }, el("title", {}, `${trName(s.name)} · ${fmt(s.radius, 1)} м`)));
     if (!s.inAura) {
       const c = el("circle", { cx: X(cx), cy: Y(cy), r: 6, class: "dm-curse-pin" }, el("title", {}, trName(s.name)));
@@ -182,8 +196,8 @@ function dmField(draw) {
     if (!p || !p.on) return;
     const color = DM_SKILL_COLORS[i % DM_SKILL_COLORS.length];
     if (s.projectile) {
-      const a = Math.atan2(p.y, p.x), len = 12;
-      svg.append(el("line", { x1: X(0), y1: Y(0), x2: X(len * Math.cos(a)), y2: Y(len * Math.sin(a)), stroke: color, class: "dm-ray" }));
+      const a = Math.atan2(p.y - at.y, p.x - at.x), len = Math.min(p.range || 15, s.duration > 0 ? s.duration * (p.speed || 4) * (s.speedMod || 1) : Infinity);
+      svg.append(el("line", { x1: X(at.x), y1: Y(at.y), x2: X(at.x + len * Math.cos(a)), y2: Y(at.y + len * Math.sin(a)), stroke: color, class: "dm-ray" }));
     } else {
       svg.append(el("circle", { cx: X(p.x), cy: Y(p.y), r: (s.radius || s.radius2 || 1) * k, stroke: color, fill: color, class: "dm-area" },
         el("title", {}, `${trName(s.name)} · ${fmt(s.radius || s.radius2 || 1, 1)} м`)));
@@ -197,7 +211,7 @@ function dmField(draw) {
   // mirrors
   // at random: where they may appear, a circle around you (no spots to drag)
   if (sc.mirrorPlace !== "fixed" && DM.cat.some((s) => s.kind === "mirror")) {
-    svg.append(el("circle", { cx: X(0), cy: Y(0), r: (DM.mirrorSpread || 4) * k, class: "dm-mirror-zone" }, el("title", {}, t("dmMirrorZone"))));
+    svg.append(el("circle", { cx: X(at.x), cy: Y(at.y), r: (DM.mirrorSpread || 4) * k, class: "dm-mirror-zone" }, el("title", {}, t("dmMirrorZone"))));
   }
   (sc.mirrorPlace === "fixed" ? sc.mirrors : []).forEach((m, i) => {
     const d = el("rect", { x: X(m.x) - 6, y: Y(m.y) - 6, width: 12, height: 12, transform: `rotate(45 ${X(m.x)} ${Y(m.y)})`, class: "dm-mirror" },
@@ -213,12 +227,11 @@ function dmField(draw) {
     svg.append(c);
   });
   // the character: where the player put it, else where the count stood it (beside the melee target); dragged - by hand
-  const at = sc.char || (DM.res && DM.res.char) || { x: 0, y: 0 };
   const me = el("circle", { cx: X(at.x), cy: Y(at.y), r: 8, class: "dm-player" + (sc.char ? "" : " auto") }, el("title", {}, t(sc.char ? "dmYou" : "dmYouAuto")));
   drag(me, () => (sc.char = sc.char || { x: at.x, y: at.y }), (x, y) => { sc.char = { x, y }; });
   svg.append(me);
   const r = DM.res;
-  return h("div", { class: "card dm-field-card" }, svg,
+  return h("div", { class: "card dm-field-card" }, dmArena(svg, W, H, k, at, dmg),
     h("div", { class: "row small" }, h("span", { class: "muted" }, t(sc.char ? "dmCharHand" : "dmCharAuto")),
       sc.char ? h("button", { class: "ghost small", onclick: () => { delete sc.char; dmChanged(); } }, t("dmCharToAuto")) : null,
       r && r.surrounded !== undefined ? h("span", { class: "chip small" + (r.surrounded ? " ok" : "") }, t(r.surrounded ? "dmSurrounded" : "dmNotSurrounded", r.around)) : null),

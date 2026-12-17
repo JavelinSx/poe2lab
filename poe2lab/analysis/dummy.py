@@ -221,12 +221,15 @@ WALL_FROM = 1.0  # metres from the character a wall along a fissure starts
 WALL_CRYSTALS_MAX = 30  # crystals of one use of a wall at most, all its fissures and cascades (the player, in game)
 
 
-def crystal_spots(c: dict, tx: float, ty: float, use: int = 0) -> list[tuple[float, float]]:
+def crystal_spots(c: dict, tx: float, ty: float, use: int = 0, origin=(0., 0.)) -> list[tuple[float, float]]:
     """Where one use of an ice-crystal skill puts its crystals. A wall: across the aim at its target point, or with
     "along a fissure" (Ahn's Citadel) from the character along each fissure (Kaom's Madness: more of them, fanned) -
     a crystal every CRYSTAL_SPACING of its length; pillars: around the character within the skill's radius, turned
     each use. Spell Cascade puts the same to either side."""
-    base = math.atan2(ty, tx) if (tx or ty) else 0.0
+    if origin != (0., 0.):
+        x, y = origin
+        return [(a + x, b + y) for a, b in crystal_spots(c, tx - x, ty - y, use)]
+    base = math.atan2(ty, tx)
     px, py = -math.sin(base), math.cos(base)  # across the aim
     sides = int(c.get("cascades") or 0)
     shifts = [k * CASCADE_STEP for k in range(-sides, sides + 1)]
@@ -535,7 +538,7 @@ def _ray_hits(px, py, ang, dummies: list[Dummy], pierce: int, reach: float) -> l
 
 
 def hits_per_use(skill: dict, place: dict, dummies: list[Dummy], mirrors: list[tuple[float, float]],
-                 mirror_share: float = 1.0) -> dict[str, float]:
+                 mirror_share: float = 1.0, origin=(0., 0.)) -> dict[str, float]:
     """How many times one use of the skill hits each dummy: an area at its target point, or its projectiles flying
     from the character towards it (a fan when there are several, back again when they return), and the copies the
     mirrors it passes make. mirror_share: the part of the uses that find a mirror there (mirrors appear at a rate)."""
@@ -554,19 +557,19 @@ def hits_per_use(skill: dict, place: dict, dummies: list[Dummy], mirrors: list[t
         if skill.get("aftershock"):  # a slam's aftershocks: its hits again where it landed
             hits = {i: n * (1 + skill["aftershock"]) for i, n in hits.items()}
         return hits
-    base = math.atan2(ty, tx) if (tx or ty) else 0.0
+    base = math.atan2(ty - origin[1], tx - origin[0])
     n = skill["projectiles"]
     passes = 2 if skill["returns"] else 1
     for k in range(n):
         ang = base + (k - (n - 1) / 2) * FAN_STEP
         seen = set()
-        for i in _ray_hits(0, 0, ang, dummies, skill["pierce"], PROJECTILE_RANGE):
+        for i in _ray_hits(*origin, ang, dummies, skill["pierce"], PROJECTILE_RANGE):
             seen.add(i)
         for i in seen:  # only one projectile of a use hits a dummy (the game's rule), each pass
             hits[i] = max(hits[i], passes)
         # mirrors this projectile passes: each makes a nova of copies around itself
         for mx, my in mirrors:
-            t, off = _along(0, 0, ang, mx, my)
+            t, off = _along(*origin, ang, mx, my)
             if 0 < t <= PROJECTILE_RANGE and off <= MIRROR_TOUCH:
                 for c in range(MIRROR_COPIES):
                     cang = ang + 2 * math.pi * c / MIRROR_COPIES
@@ -678,6 +681,8 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     # each dummy's state: the ailments the skills put on it, the curses whose zone it is in
     states: dict[str, set] = {d.id: set(scenario.get("always") or []) for d in dummies}
     gear_states = {}  # what the uniques' lines add to each skill's states (shown with the result)
+    cx, cy, auto = char_position(scenario, places, by_id)
+    origin = (cx, cy)
     for sid, p in places.items():
         s = by_id[sid]
         put = set(p.get("states") or [])
@@ -694,7 +699,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
                 gear_states.setdefault(sid, set()).update(r["states"])
         if not put:
             continue
-        for i, n in hits_per_use(s, p, dummies, mirrors).items():
+        for i, n in hits_per_use(s, p, dummies, mirrors, origin=origin).items():
             if n:
                 states[i] |= {x for x in put if x in STATES}
     # ignites that spread: the dummies near a burning one burn too
@@ -739,14 +744,13 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         p = curse_places.get(s["id"], {})
         if not p.get("on", True):
             continue
-        cx, cy = (0.0, 0.0) if s["inAura"] else (float(p.get("x", 6)), float(p.get("y", 0)))
+        ax, ay = origin if s["inAura"] else (float(p.get("x", 6)), float(p.get("y", 0)))
         r = s["radius"] or 2.0
         for d in dummies:
-            if _dist(d.x, d.y, cx, cy) <= r + d.r:
+            if _dist(d.x, d.y, ax, ay) <= r + d.r:
                 curses[d.id].add(s["id"])
 
     # where the character stands, how far each dummy is from it, and whether enough of them surround it
-    cx, cy, auto = char_position(scenario, places, by_id)
     far = {d.id: min(FAR, round(max(0.0, _dist(d.x, d.y, cx, cy) - d.r))) for d in dummies}
     far[CRYSTAL.id] = 0
     some = next(iter(catalogue), {})
@@ -805,6 +809,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         return sum(v * (min(1.0, ups * dur) if dur else 1.0) for k, v, dur in damage(s, d)[1] if k == "IgniteDPS")
 
     rows, per_dummy = [], {d.id: 0.0 for d in dummies}
+    hit_rates = {d.id: 0. for d in dummies}
     # the projectile skills flown tick by tick (mirrors, piercing, returning); the rest by the layout alone
     flown = [(by_id[i], p) for i, p in places.items() if by_id[i]["kind"] == "damage" and by_id[i]["projectile"]
              and not by_id[i]["sustained"] and p.get("sim", True)]
@@ -833,7 +838,8 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             return damage({**s, "id": s["id"] + ":x", "statSet": s["crystal"]["explosionSet"]}, d)[0]
         by_hand = scenario.get("mirrorPlace") == "fixed"
         run = simulate(flown, dummies, mirrors if by_hand else [], mirror_skill, hit_damage, crystal_skills, explode,
-                       random_radius=0.0 if by_hand else MIRROR_SPREAD)
+                       random_radius=0.0 if by_hand else MIRROR_SPREAD, origin=origin, record=scenario.get("_record", False))
+        hit_rates.update({i: n / run["time"] for i, n in run["hitCounts"].items()})
         for s, p in crystal_skills:
             got, st = run["explosions"][s["id"]], run["crystalStats"][s["id"]]
             on = {i: round(v / run["time"]) for i, v in got.items() if v}
@@ -875,7 +881,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         if s["kind"] != "damage" or sid in flown_ids:
             continue
         ups = rate_of(s, p)
-        hits = hits_per_use(s, p, dummies, mirrors, share if mirror_rate else 1.0)
+        hits = hits_per_use(s, p, dummies, mirrors, share if mirror_rate else 1.0, origin)
         if p.get("split"):  # one target a hit (a storm's strikes): its hits shared by the dummies in its area
             inside = sum(1 for n in hits.values() if n)
             hits = {i: n / inside for i, n in hits.items()} if inside else hits
@@ -895,6 +901,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
                         total += v
                         per_dummy[d.id] += v
                 continue
+            hit_rates[d.id] += n * ups
             v = damage(s, d)[0] * n * ups + dot_of(s, d, ups)
             if crit_share.get(sid):  # the attacks a charge makes crit
                 k = crit_share[sid]
@@ -909,15 +916,23 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
                      **({"cycle": {k: v for k, v in cycles[sid].items() if k != "generatorId"}} if sid in cycles else {}),
                      **({"feeds": next(c for c, v in cycles.items() if v["generatorId"] == sid)} if sid in fed else {})})
     rows.sort(key=lambda r: -r["dps"])
-    crystal_spots_shown = {i: crystal_spots(by_id[i]["crystal"], float(p.get("x", 0)), float(p.get("y", 0)))
+    crystal_spots_shown = {i: crystal_spots(by_id[i]["crystal"], float(p.get("x", 0)), float(p.get("y", 0)), origin=origin)
                            for i, p in places.items() if by_id[i].get("crystal")}
     for row in rows:
         if row["id"] in gear_states:
             row["gearStates"] = sorted(gear_states[row["id"]])
+    replay = run["replay"] if flown else {"frames": [], "bins": [0.] * int(SIM_TIME)}
+    if scenario.get("_record"):
+        # Non-flown skills and DoT have rates only. Never invent individual hits.
+        steady = sum(replay["bins"][int(SIM_WARMUP):]) / (SIM_TIME - SIM_WARMUP)
+        baseline = max(0., sum(per_dummy.values()) - steady)
+        replay.update(tick=SIM_TICK, warmup=SIM_WARMUP, baseline=round(baseline),
+                      bins=[round(v + baseline) for v in replay["bins"]])
     return {"total": round(sum(per_dummy.values())), "skills": rows,
+            **({"replay": replay} if scenario.get("_record") else {}),
             "char": {"x": round(cx, 2), "y": round(cy, 2), "auto": auto}, "surrounded": surrounded, "around": around,
             "stacks": stack_cfg, "recent": {k: v for k, v in recent_cfg.items()}, "crystalSpots": crystal_spots_shown,
-            "dummies": [{"id": d.id, "kind": d.kind, "dps": round(per_dummy[d.id]), "states": sorted(states[d.id]),
+            "dummies": [{"id": d.id, "kind": d.kind, "hitsPerSecond": round(hit_rates[d.id], 2), "dps": round(per_dummy[d.id]), "states": sorted(states[d.id]),
                          "curses": sorted(curses[d.id])} for d in dummies],
             "best": round(max(per_dummy.values(), default=0)),
             # the layout's estimate of mirrors only for projectiles not flown (the flown ones count theirs)
@@ -954,7 +969,7 @@ PIERCE_POINTS = (*range(0, 11), 12, 14, 16, 18, 20, 25, 30, 40, 50, 65, 80, 100)
 
 def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tuple[float, float]], mirror: dict | None,
              hit_damage, crystal_skills: list[tuple[dict, dict]] = (), explode=None,
-             random_radius: float = 0.0) -> dict:
+             random_radius: float = 0.0, origin=(0., 0.), record=False) -> dict:
     """The projectile skills flown for SIM_TIME seconds, counted after SIM_WARMUP (the swarm grown). sim: (skill, its placement) pairs; spots: where mirrors
     appear (in turn, at the Mirror of Refraction's rate, up to its limit, each lasting its duration; the spots are
     all filled at the start - the fight is in its steady state); hit_damage(skill, dummy, pierced) -> one hit's
@@ -976,7 +991,7 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
 
     def random_spot():
         a, r = luck.uniform(0, 2 * math.pi), random_radius * math.sqrt(luck.random())
-        return (r * math.cos(a), r * math.sin(a))
+        return (origin[0] + r * math.cos(a), origin[1] + r * math.sin(a))
     if random_radius and interval:
         spots = [random_spot() for _ in range(limit)]
     if interval:
@@ -998,7 +1013,15 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
     cstats = {sid: {"uses": 0, "broken": 0, "alive": 0, "perUse": 0} for sid in crystal_by}
     serial = 0
     t = 0.0
+    # Bounded visual samples. Accumulate every hit even when the display is saturated.
+    hit_counts = {d.id: 0 for d in dummies}
+    frames, bins = [], [0.] * int(SIM_TIME)
+    sampled = False
     while t < SIM_TIME:
+        if record:
+            frame = {"paths": [], "hits": [], "bursts": []}
+            frames.append(frame)
+            second = min(int(t), len(bins) - 1)
         # mirrors: the old ones go, a new one appears at the next free spot at the mirrors' rate
         for i in [i for i, end in live.items() if end <= t]:
             del live[i]
@@ -1022,7 +1045,7 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
                 continue
             next_crystal[sid] = t + 1 / ups
             spec = s["crystal"]
-            new = crystal_spots(spec, float(p.get("x", 0)), float(p.get("y", 0)), cstats[sid]["uses"])
+            new = crystal_spots(spec, float(p.get("x", 0)), float(p.get("y", 0)), cstats[sid]["uses"], origin)
             cstats[sid]["uses"] += 1
             cstats[sid]["perUse"] = len(new)
             for x, y in new:
@@ -1035,6 +1058,10 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
                 crystals = [c for c in crystals if c["id"] not in drop]
         for sid in cstats:
             cstats[sid]["alive"] = max(cstats[sid]["alive"], sum(1 for c in crystals if c["sid"] == sid))
+        if record:
+            frame["mirrors"] = [spots[i] for i in list(live)[:16]]
+            frame["ice"] = [(round(c["x"], 2), round(c["y"], 2)) for c in crystals[:48] if c["life"] > 0]
+            sampled |= len(live) > 16 or len(crystals) > 48
         # casts
         for sid, (s, p) in by_id.items():
             ups = uses_per_second(s, p)
@@ -1043,7 +1070,7 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
             next_cast[sid] = t + 1 / ups
             stats[sid]["casts"] += 1
             tx, ty = float(p.get("x", 0)), float(p.get("y", 0))
-            base = math.atan2(ty, tx) if (tx or ty) else 0.0
+            base = math.atan2(ty - origin[1], tx - origin[0])
             speed = float(p.get("speed") or BASE_SPEED) * s.get("speedMod", 1.0)
             life = float(s.get("duration") or 0)
             reach = float(p.get("range") or PROJECTILE_RANGE)
@@ -1051,7 +1078,7 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
                 reach = min(reach, speed * life)
             for k in range(s["projectiles"]):
                 ang = base + (k - (s["projectiles"] - 1) / 2) * FAN_STEP
-                shots.append({"sid": sid, "x": 0.0, "y": 0.0, "ox": 0.0, "oy": 0.0, "a": ang, "v": speed, "left": reach,
+                shots.append({"sid": sid, "x": origin[0], "y": origin[1], "ox": origin[0], "oy": origin[1], "a": ang, "v": speed, "left": reach,
                               "reach": reach, "pierced": 0, "back": False, "hit": set()})
         # flight
         alive = []
@@ -1095,9 +1122,16 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
                         cs, _ = crystal_by[obj["sid"]]
                         cstats[obj["sid"]]["broken"] += 1
                         reach_x = cs["crystal"]["explosionRadius"]
+                        if record and len(frame["bursts"]) < 24:
+                            frame["bursts"].append([obj["x"], obj["y"], reach_x])
                         for d in dummies:
                             if _dist(d.x, d.y, obj["x"], obj["y"]) <= reach_x + d.r:
-                                explosions[obj["sid"]][d.id] += explode(cs, d)
+                                if t >= SIM_WARMUP:
+                                    hit_counts[d.id] += 1
+                                amount = explode(cs, d)
+                                explosions[obj["sid"]][d.id] += amount
+                                if record:
+                                    bins[second] += amount
                     if sh["pierced"] >= s["pierce"] and not sh["back"]:
                         stopped = True
                         break
@@ -1105,7 +1139,16 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
                         sh["pierced"] = min(sh["pierced"] + 1, MAX_PIERCE_STEPS)
                     continue
                 if what == "d":
-                    damage[sh["sid"]][obj.id] += hit_damage(s, obj, sh["pierced"])
+                    if t >= SIM_WARMUP:
+                        hit_counts[obj.id] += 1
+                    amount = hit_damage(s, obj, sh["pierced"])
+                    damage[sh["sid"]][obj.id] += amount
+                    if record:
+                        bins[second] += amount
+                        if len(frame["hits"]) < 48:
+                            frame["hits"].append([obj.id, round(amount)])
+                        else:
+                            sampled = True
                     st = stats[sh["sid"]]
                     st["hits"] += 1
                     st["pierced"] += sh["pierced"]
@@ -1128,6 +1171,13 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
                     stats[sh["sid"]]["copies"] += copies
                     stopped = True
                     break
+            if record:
+                if len(frame["paths"]) < 48:
+                    length = along if stopped else step
+                    frame["paths"].append([sh["sid"], round(x0, 2), round(y0, 2),
+                                           round(x0 + dx * length, 2), round(y0 + dy * length, 2)])
+                else:
+                    sampled = True
             if stopped:
                 continue
             sh["x"], sh["y"], sh["left"] = x0 + dx * step, y0 + dy * step, sh["left"] - step
@@ -1156,7 +1206,7 @@ def simulate(sim: list[tuple[dict, dict]], dummies: list[Dummy], spots: list[tup
             peaks = stats[sid].setdefault("inAir", [0] * int(SIM_TIME))
             peaks[second] = max(peaks[second], n)
     return {"damage": damage, "stats": stats, "time": SIM_TIME - SIM_WARMUP, "explosions": explosions,
-            "crystalStats": cstats}
+            "crystalStats": cstats, "hitCounts": hit_counts, "replay": {"frames": frames, "bins": bins, "sampled": sampled}}
 
 
 # ---------- the dummy as the build's damage: every analysis weighs the skills by their share of it ----------

@@ -3929,7 +3929,7 @@ class DummyScenario(BaseModel):
 
 
 @app.post("/api/dummy/calc")
-def dummy_calc(req: DummyScenario, build: str | None = None):
+def dummy_calc(req: DummyScenario, build: str | None = None, preview: bool = False):
     """The build's damage per second on the scenario's dummies (poe2lab.analysis.dummy.calc). The layout is kept for
     the build, and its skills' shares become every number's damage when they moved (mixChanged: count all anew)."""
     if len(req.scenario.get("dummies") or []) > 60:
@@ -3941,7 +3941,9 @@ def dummy_calc(req: DummyScenario, build: str | None = None):
             # the enemy the build is counted against (its Rage, its map) under the dummy's own settings
             # the author's canvas on it (its arrows and conditions), then the enemy's config
             scenario = _with_graph(req.scenario, catalogue)
-            result = dummy.calc(session.engine, scenario | {"config": session.profile.config()}, catalogue)
+            result = dummy.calc(session.engine, scenario | {"config": session.profile.config(), "_record": not preview}, catalogue)
+            if preview:
+                return _json({"total": result["total"], "best": result["best"]})
             mix = dummy.mix_of(session.engine, catalogue, result, session.profile.config())
         _dummy_path().write_text(json.dumps(req.scenario, ensure_ascii=False), encoding="utf-8")
         changed = bool(mix) and dummy.mix_changed(session.bp.damage_mix, mix)

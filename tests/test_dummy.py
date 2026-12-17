@@ -269,3 +269,24 @@ def test_the_character_stands_beside_its_melee_target():
     assert dummy.char_position({"char": {"x": 3, "y": 1}}, melee, by_id) == (3.0, 1.0, False)  # the player's spot
     bursts = {"1:1": {"mode": "charges", "x": 0, "y": 6}}
     assert dummy.char_position({}, bursts, by_id) == (0.0, 5.0, True)
+
+
+def test_replay_preserves_damage_and_uses_the_static_character_as_origin():
+    targets = [Dummy("near", 5, 6), Dummy("off", 5, 0)]
+    place = {"mode": "cooldown", "x": 10, "y": 6, "speed": 20}
+    origin = (2, 6)
+    assert dummy.hits_per_use(BOLT, place, targets, [], origin=origin) == {"near": 1, "off": 0}
+    args = ([(BOLT_SIM, place)], targets, [], None, lambda s, d, p: 7)
+    plain = dummy.simulate(*args, origin=origin)
+    run = dummy.simulate(*args, origin=origin, record=True)
+    assert not plain["replay"]["frames"]
+    assert plain["damage"] == run["damage"]
+    assert run["replay"]["frames"][0]["paths"][0][1:3] == [2, 6]
+    assert run["hitCounts"]["off"] == 0 < run["hitCounts"]["near"]
+    assert sum(run["replay"]["bins"][10:]) == run["damage"]["fb"]["near"] == 7 * run["hitCounts"]["near"]
+
+
+def test_crystal_layout_translates_with_the_caster_and_target():
+    wall = {"wall": 4}
+    spots = dummy.crystal_spots(wall, 6, 0)
+    assert dummy.crystal_spots(wall, 8, 4, origin=(2, 4)) == [(x + 2, y + 4) for x, y in spots]

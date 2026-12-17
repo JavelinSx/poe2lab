@@ -1823,3 +1823,29 @@ div.eg-q-mod { user-select: none; }
 .cg-extra .sk-head-nums { font-size: 12px; }
 .sk-detail > summary { cursor: pointer; }
 .dm-player.auto { stroke-dasharray: 3 2; }
+/* Dummy arena */
+.dm-arena,.dm-replay,.dm-compare { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin-bottom:10px; }
+.dm-tools { display:flex; align-items:center; gap:7px; flex-wrap:wrap; font-size:12px; }
+.dm-tools button,.dm-tools select { min-height:30px; padding:4px 9px; }
+.dm-tools select:first-child { margin-right:auto; }
+.dm-arena .dm-field { display:block; aspect-ratio:620/429; cursor:move; background:radial-gradient(ellipse at 48% 48%,#233341,#131d27 64%,#0a1119); border:1px solid #52616a; box-shadow:inset 0 0 28px #0007; }
+.dm-field .dm-grid { stroke:#9cb7ca; opacity:.13; }
+.dm-field .dm-grid5 { stroke:#bbd7e9; opacity:.21; }
+.dm-overlay { pointer-events:none; }
+.dm-overlay text { fill:#edf4fc; stroke:#081320; stroke-width:2.6px; paint-order:stroke; font-weight:600; }
+.dm-distance { fill:none; stroke:#f5d485; stroke-dasharray:2 5; opacity:.38; }
+.dm-dummy { fill-opacity:.36; stroke-width:1.6; }
+.dm-field .dm-dummy:hover { fill-opacity:.85; }
+.dm-field .dm-player,.dm-field .dm-pin { filter:drop-shadow(0 0 4px #f4ce8880); }
+.dm-field.no-grid :is(.dm-grid,.dm-grid5,.dm-distance),.dm-field.no-zones :is(.dm-area,.dm-ray,.dm-curse,.dm-mirror-zone),
+.dm-field.replaying :is(.dm-crystals,.dm-mirror,.dm-ray),.dm-field.dragging .dm-overlay { display:none; }
+.dm-summary { justify-content:space-between; color:var(--gold); }
+.dm-info { font-size:12px; min-height:38px; overflow-wrap:anywhere; }
+.dm-replay,.dm-compare { padding-top:10px; border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
+.dm-chart { display:flex; align-items:end; height:56px; gap:3px; }
+.dm-chart button { flex:1; min-width:0; padding:0; border:0; background:#4ba99f; border-radius:3px 3px 0 0; }
+.dm-chart .early { background:#5689b4; }
+.dm-chart button:is(.current,:hover) { background:#edc37d; }
+.dm-replay input[type=range] { width:100%; margin:0; accent-color:var(--gold); }
+
+.dm-arena.pending { opacity:.55; pointer-events:none; }
