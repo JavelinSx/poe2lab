@@ -98,14 +98,17 @@ def growth_options(engine, pricing: Pricing, mode: str, weights: dict, max_point
         changes = metric_changes(engine.what_if(config=cfg, add_nodes=t["path"]), base)
         value = _value(changes, mode, weights)
         own_value = value
+        own_dps = changes["dps"]
         if own and len(t["path"]) > 1:
             road = [n for n in t["path"] if n != t["id"]]
             road_cfg = pricing.of(add=road)[0]
-            own_value = value - _value(metric_changes(engine.what_if(config=road_cfg, add_nodes=road), base), mode, weights)
+            road_changes = metric_changes(engine.what_if(config=road_cfg, add_nodes=road), base)
+            own_value = value - _value(road_changes, mode, weights)
+            own_dps -= road_changes["dps"]
         out.append({"id": t["id"], "name": t["name"], "type": t["type"], "points": len(t["path"]), "path": t["path"],
                     "via": [n for nid, n in zip(t["path"], t["pathNames"]) if nid != t["id"] and n],
                     "stats": t["stats"], "changes": changes, "value": value, "perPoint": value / len(t["path"]),
-                    "own": own_value, "ownShare": own_value / value if value > 0 else 0.0,
+                    "ownDps": own_dps, "own": own_value, "ownShare": own_value / value if value > 0 else 0.0,
                     "roadOnly": own and value > 0 and own_value < ROAD_ONLY_SHARE * value, "resources": moved})
     return sorted(out, key=lambda g: -g["perPoint"])
 
@@ -148,7 +151,12 @@ def analyse(engine, profile: MapProfile, mode: str = "balanced", max_points: int
     # (their worth is gem requirements, which PoB does not turn into numbers). Those are listed apart, to check.
     best_growth = growth[0]["perPoint"] if growth else 0.0
     low = [b for b in branches if b["kind"] == "value" and b["lossPerPoint"] < best_growth]
-    return {"mode": mode, "maxPoints": max_points, "growth": growth[:top], "roadOnly": road_only[:top * 2],
+    # Rank by the whole path, independently of the selected defence weighting.
+    # Require the destination to contribute so travel nodes cannot sell an unrelated notable.
+    damage = [g for g in options if g["changes"]["dps"] >= 0.1
+              and g["ownDps"] >= ROAD_ONLY_SHARE * g["changes"]["dps"]]
+    damage.sort(key=lambda g: (-g["changes"]["dps"] / g["points"], -g["ownDps"], g["id"]))
+    return {"mode": mode, "maxPoints": max_points, "damagePaths": damage[:top], "growth": growth[:top], "roadOnly": road_only[:top * 2],
             "buildTopics": sorted(have), "respec": low[:top],
             "unseen": [b for b in branches if b["kind"] == "unseen"],
             "attributes": [b for b in branches if b["kind"] == "attributes"],

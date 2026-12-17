@@ -1984,7 +1984,8 @@ local out = arr({})
 for gi, g in ipairs(build.skillsTab.socketGroupList) do
   local actives = arr({})
   for _, a in ipairs(g.displaySkillList or {}) do
-    actives[#actives + 1] = { name = a.activeEffect.grantedEffect.name, types = types(a.skillTypes) }
+    actives[#actives + 1] = { name = a.activeEffect.grantedEffect.name, types = types(a.skillTypes),
+      effectId = a.activeEffect.grantedEffect.id }
   end
   local gems = arr({})
   for i, gem in ipairs(g.gemList) do

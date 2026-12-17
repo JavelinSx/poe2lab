@@ -200,12 +200,13 @@ function dmCompare(r,sc,at) {
   root.append(history);
   const choices = [{label:tr("Персонаж","Character"), point:at, apply:char=>({...sc,char})}];
   for(const skill of DM.cat){
+    if (!dmIncluded(skill)) continue;
     const p=sc.skills[skill.id];
     if(!p?.on || skill.kind!=="damage") continue;
     choices.push({label:tr("Прицел · ","Aim · ")+trName(skill.name), point:p,
       apply:point=>({...sc,skills:{...sc.skills,[skill.id]:{...p,...point}}})});
   }
-  if(sc.mirrorPlace==="fixed") sc.mirrors.forEach((point,i)=>{
+  if(sc.mirrorPlace==="fixed" && DM.cat.some(s=>s.kind==="mirror" && dmIncluded(s))) sc.mirrors.forEach((point,i)=>{
     choices.push({label:tr("Зеркало ","Mirror ")+(i+1),point,
       apply:pos=>({...sc,mirrors:sc.mirrors.map((v,j)=>i===j?pos:v)})});
   });

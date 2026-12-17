@@ -27,7 +27,7 @@ CORE_SUPPORT = 10.0  # % of the main skill's damage a support carries to be part
 CORE_ITEM = 15.0  # % of the build's damage (or, for defence uniques, EHP) a unique carries to count
 NO_ITEM_SLOTS = ("Jewel", "Flask", "Charm")  # not what the switch waits for
 # the ascendancy's trials: which part of the game each pair of points comes in (the order, not an exact place)
-TRIALS = ["act2", "interlude", "maps", "maps"]
+TRIALS = ["act2", "act5", "maps", "maps"]
 # what a skill spends that PoB is told about in its Configuration instead of following where it comes from: the box
 # and the value that takes it away
 CHAIN_CONFIG = {"power": ("usePowerCharges", False), "frenzy": ("useFrenzyCharges", False),

@@ -112,6 +112,7 @@ async function loadIcons() {
 let GEM_INFO = {};
 const GEM_RGB = { "^xE05030": "#d9573a", "^x70FF70": "#5fcf5f", "^x7070FF": "#6b78f0" };
 const icon = (name, cls = "ico") => {
+  if (ICONS[skillLabel(name)]) name = skillLabel(name);
   if (!name || !ICONS[name]) return null;
   const img = h("img", { class: cls, src: `/icons/${ICONS[name]}`, alt: "" });
   const gem = cls === "ico" && GEM_INFO[name];
@@ -850,31 +851,7 @@ function renderHeader() {
       h("span", { class: "who-path", title: t("whoPath", b.info.level, b.guide.level) }, h("span", { class: "track", style: `--v:${way}%` }, h("i"))),
       h("span", { class: "who-item", title: t("chGuideHint") }, h("span", { class: "av guide" }, I("scroll")), t("chGuide"), " ", who(b.guide))]
     : [h("span", { class: "who-item" }, h("b", {}, who(b.info)))]));
-  const picker = $("#main-skill");
-  // the build's damage is the dummy's: its skills and their shares (set on the dummy tab), not one skill picked here
-  if ((b.damageMix || []).length) {
-    // one line: the first skill named, the rest by their icon and share (every name in the hint)
-    const parts = b.damageMix.filter((m) => Math.round(m.share * 100) >= 1);
-    const all = parts.map((m) => `${trName(m.name)} ${Math.round(m.share * 100)}%`).join(" · ");
-    picker.replaceChildren(h("button", { class: "picker-button select mix-button", title: `${t("mixHint")}
-${all}`, onclick: () => switchTab("dummy") },
-      I("target"), h("span", { class: "mix-label" }, t("mixByDummy")),
-      parts.slice(0, 4).map((m, i) => h("span", { class: "mix-part" + (i ? " short" : "") }, icon(m.name),
-        i ? `${Math.round(m.share * 100)}%` : `${trName(m.name)} ${Math.round(m.share * 100)}%`)),
-      parts.length > 4 ? h("span", { class: "mix-part short" }, `+${parts.length - 4}`) : null));
-    return;
-  }
-  // a picker with skill icons (a <select> cannot show images)
-  const entries = b.groups.flatMap((g) => g.skills.map((s, i) => ({ group: g.index, skill: i + 1, name: s })));
-  const current = entries.find((e) => b.info.mainSocketGroup === e.group && b.mainSkill === e.name) || entries[0];
-  const label = (e) => [icon(e.name), h("span", {}, `${e.group}. ${trName(e.name)}`)];
-  const list = h("div", { class: "picker-list hidden" }, entries.map((e) => h("div", {
-    class: "picker-item" + (e === current ? " active" : ""),
-    onclick: () => { list.classList.add("hidden"); if (e !== current) openBuild(b.name, e.group, e.skill); },
-  }, label(e))));
-  const button = h("button", { class: "picker-button select", onclick: (ev) => { ev.stopPropagation(); list.classList.toggle("hidden"); } },
-    current ? label(current) : null, I("chev"));
-  picker.replaceChildren(button, list);
+
 }
 
 // ---------- the character and the build brought up to date: one dialog, a PoB code pasted at once ----------
@@ -1195,10 +1172,6 @@ function hideBuildChrome() {
   for (const id of ["#build-header", "#bh-controls", "#tabs", "#changes", "#build-notice", "#ctor-bar", "#plan-strip"]) $(id).classList.add("hidden");
   if (AU.edit) authorToggle(false, false);  // no build: nothing to write about
 }
-
-document.addEventListener("click", (e) => {
-  if (!e.target.closest("#main-skill")) document.querySelectorAll("#main-skill .picker-list").forEach((l) => l.classList.add("hidden"));
-});
 
 $("#mode").addEventListener("click", (e) => {
   const m = e.target.closest("button")?.dataset.mode;
@@ -1633,7 +1606,7 @@ const SIDE_VIEWS = {
     const cards = s.ref.filter((g) => g.gems.length).map((g) => {
       const [m0, l0] = [missing, lower];
       const card = h("div", { class: "card vs-group" + (g.main ? " main" : ""), "data-group": g.index },
-        h("h3", {}, g.actives.map((a) => trName(a.name)).join(" + ") || g.label || t("vsGroup", g.index), g.main ? " " : null, g.main ? chip("ok", t("vsMainGroup")) : null),
+        h("h3", {}, visibleSkills(g).map(trName).join(" + ") || g.label || t("vsGroup", g.index), g.main ? " " : null, g.main ? chip("ok", t("vsMainGroup")) : null),
         h("div", { class: "vs-gems" }, g.gems.map(row)));
       const [m, l] = [missing - m0, lower - l0];
       return m || l || g.main ? card : foldedCard(card, "vs" + g.index, "✓");
@@ -1765,18 +1738,76 @@ TABS.overview = async (view) => {
     auSecNote("leveling"), levelingCard(),
     h("div", { class: "ov" }, nextCard(r), h("div", { class: "ov-stats" }, ...kpi,
       foldedCard(hitCard, "hits", worst ? t("hitsSum", t("dmgFull_" + worst[0]), worstShare >= 100 ? t("oneShot") : `${fmt(worstShare)}%`) : null))),
-    scalingCard(r.scaling),
+    scalingCard(r.scaling, r.build.mainSkill),
     auSecNote("quests"), questMapCard());
 };
+
+// A gem may expose multiple granted effects (reload, triggered attack, minion spell).
+// Only the socketed active gems belong in the picker. Keep intrinsic weapon skills.
+function visibleSkills(group) {
+  const gems = (group.gems || []).filter(g => !g.support).map(g => skillLabel(g.name));
+  const active = (group.actives || []).map(a => skillLabel(a.name || a));
+  return [...new Set(gems.length ? gems : active.slice(0, 1))];
+}
+const SKILL_ROLES = ["srAtk", "srDef", "srBuff", "srPool"];
+function savedSkillRoles() {
+  try { return JSON.parse(localStorage.getItem("poe2lab.roles." + state.build.name)) || {}; }
+  catch { return {}; }
+}
+function skillRoleBoard(groups) {
+  const name = state.build.name;
+  const key = "poe2lab.roles." + name;
+  const board = h("div", { class: "sr-board" }, loading(t("refLoading")));
+  const roles = ["srPool", "srAtk", "srDef", "srBuff"];
+  const saved = savedSkillRoles();
+  let selected = null;
+  const skills = groups.flatMap(g => {
+    const names = visibleSkills(g);
+    return [...names].map(skill => ({ id: g.index + ":" + skill, skill, group: g.index }));
+  });
+  const assign = role => {
+    if (!selected) return;
+    saved[selected] = role;
+    selected = null;
+    try { localStorage.setItem(key, JSON.stringify(saved)); } catch (e) { toast(e.message); }
+    draw();
+  };
+  const draw = () => board.replaceChildren(...roles.map(role => {
+    const list = skills.filter(s => (saved[s.id] || "srPool") === role);
+    const zone = h("div", { class: "sr-zone " + role, onclick: () => assign(role),
+      ondragover: e => { if (selected) { e.preventDefault(); zone.classList.add("over"); } },
+      ondragleave: () => zone.classList.remove("over"),
+      ondrop: e => { e.preventDefault(); assign(role); } },
+      h("button", { class: "ghost sr-title" }, t(role), " · ", list.length),
+      h("div", { class: "sr-list" }, list.map(s => h("button", {
+        class: "sr-skill" + (selected === s.id ? " picked" : ""), draggable: "true",
+        "aria-pressed": String(selected === s.id),
+        onclick: e => { e.stopPropagation(); selected = selected === s.id ? null : s.id; draw(); },
+        ondragstart: e => { selected = s.id; e.dataTransfer.setData("text/plain", s.id); },
+        ondragend: () => { selected = null; draw(); }
+      }, icon(s.skill), trName(s.skill), h("small", { class: "muted" }, " #" + s.group)))));
+    return zone;
+  }));
+  draw();
+  return h("div", { class: "stack" }, h("h3", {}, t("srTitle")), h("div", { class: "small muted" }, t("srHelp")), board);
+}
 
 // How the build's damage grows: its kind (attacks with which weapon, spells, minions, damage over time), the chain
 // its damage is made of, its numbers now, and the kinds of mods by what one of each adds (PoB's numbers)
 const SC_ICON = { levels: "gem", added: "sword", increased: "chart", extra: "fire", speed: "hourglass", critChance: "target",
   critBonus: "spark", charges: "bolt", area: "compass" };
 const SC_KIND_ICON = { attack: "sword", spell: "spark", minion: "skull", dot: "fire" };
-function scalingCard(sc) {
+function scalingCard(sc, mainSkill) {
   if (!sc || (!(sc.mods || []).length && !sc.formula)) return null;  // no damage PoB can count
-  const top = Math.max(...sc.mods.map((m) => m.gain), 1);
+  const top = Math.max(...sc.mods.map(m => m.gain), 0.1);
+  TERMS = { ...TERMS, ...sc.terms };
+  const tags = (sc.tags || []).filter(key => TERMS[key] || key === "Area");
+  const descriptions = tags.map(key => {
+    const term = TERMS[key];
+    const label = term ? termName(key) : t("scArea");
+    const text = term ? (LANG !== "en" && term.textLocal) || term.text : t("scAreaDesc");
+    return h("div", { class: "sc-type" }, h("b", {}, label), h("div", { class: "small term-text" }, termText(text || "")));
+  });
   const w = sc.weapon;
   const now = sc.now;
   const head = h("div", { class: "row sc-head" },
@@ -1794,13 +1825,49 @@ function scalingCard(sc) {
     h("b", { class: "sc-gain" }, `+${fmt(m.gain, 1)}%`));
   return h("div", { class: "card stack sc-card" },
     h("h3", {}, I("chart"), " ", t("scTitle")), head,
-    h("div", { class: "sc-chain" }, t("scChain_" + sc.kind)),
-    scFormula(sc.formula),
+    mainSkill ? h("div", { class: "row" }, gemName(mainSkill)) : null,
+    descriptions.length ? h("div", { class: "sc-types" }, descriptions) : null,
+    sc.formula ? h("details", {}, h("summary", {}, t("scSteps")), scFormula(sc.formula)) : null,
     w && w.lines.length ? h("div", { class: "small" }, h("span", { class: "muted" }, t("scWeaponLines")), " ", w.lines.map(trMod).join(" · ")) : null,
     w && w.type === "Shield" ? h("div", { class: "small muted" }, t("scShield")) : null,
     h("div", { class: "small muted" }, facts),
+    h("h3", {}, t("scRank")),
     h("div", { class: "sub" }, t("scModsSub")),
-    sc.mods.map(row));
+    sc.mods.length ? sc.mods.map(row) : h("div", { class: "muted" }, t("scNone")),
+    damagePathAdvice(sc));
+}
+
+// Match modifier wording only to explain a path. Its DPS always comes from a full PoB recalculation.
+function damagePathAdvice(sc, tree, viewTree) {
+  const box = h("div", { class: "stack sc-advice" }, loading(t("treeLoading")));
+  const pattern = line => line.toLowerCase().replace(/\d+(?:\.\d+)?/g, "#").trim();
+  Promise.all([tree || DATA.tree(), sc || report().then(r => r.scaling)]).then(([data, scaling]) => {
+    const paths = (data.damagePaths || []).slice(0, 3);
+    const rows = paths.map(g => {
+      const match = (scaling?.mods || []).find(m => g.stats.some(line => pattern(line) === pattern(m.mod)));
+      const show = async () => {
+        const focus = { mechanic: "damagePath", label: trName(g.name), points: g.points, path: g.path,
+          notables: [g], changes: g.changes, take: false };
+        if (viewTree) return viewTree(focus);
+        try {
+          const graph = await treeGraph();
+          if (box.isConnected) openTreeViewer(graph, data, null, { focus });
+        } catch (e) { toast(e.message); }
+      };
+      return h("div", { class: "sc-type stack" },
+        h("div", { class: "row" }, icon(g.name, "ico passive"), h("b", {}, trName(g.name)), chip("tag", t("pointsN", g.points))),
+        h("b", { class: "pos" }, t("scPathGain", pct(g.changes.dps), pct(g.changes.dps / g.points))),
+        h("div", { class: "small" }, stats(g.stats)),
+        match ? h("div", { class: "small muted" }, t("scMatch", trMod(match.mod), pct(match.gain))) : null,
+        h("div", { class: "small muted" }, t("scOwn", pct(g.ownDps))),
+        METRIC.slice(1).some(([key]) => Math.abs(g.changes[key]) >= 0.1) ? deltas(g.changes, METRIC.slice(1), 0.1) : null,
+        h("div", { class: "row" }, h("button", { class: "ghost small", onclick: show }, t("pkShow")),
+          viewTree ? editButton("add", g) : null));
+    });
+    box.replaceChildren(h("h3", {}, t("scPathTitle")), h("div", { class: "sub" }, t("scPathSub", data.maxPoints)),
+      rows.length ? h("div", { class: "sc-types" }, rows) : h("div", { class: "muted" }, t("treeNothing")));
+  }).catch(e => { box.textContent = e.message; });
+  return box;
 }
 
 // one hit of the main skill step by step on the build's own numbers (PoB's Calcs tab): flat damage, the skill's
@@ -1878,7 +1945,8 @@ function nextCard(r) {
   const gateRow = (g) => h("li", { class: "next-row next-gate " + g.level },
     h("span", { class: "next-ico" }, I(ICON[g.level])),
     h("details", { class: "next-body" }, h("summary", {}, h("span", { class: "al-k" }, t("lvl_" + g.level)), h("span", { class: "al-t" }, gateText(g))),
-      h("div", { class: "small muted" }, detailText(g))),
+      h("div", { class: "small muted" }, detailText(g)),
+      g.title_en === "Not enough Spirit" ? spiritRewards() : null),
     h("span"), tabOf(g) ? goBtn(() => switchTab(tabOf(g))) : h("span"));
   const list = h("ol", { class: "start-steps next-steps" });
   const gates = [...r.gates].sort((a, c) => order[a.level] - order[c.level]);
@@ -3358,6 +3426,7 @@ TABS.tree = async (view) => {
     AU.edit || lvTree ? h("div", { class: "card au-card" }, h("h3", {}, I("pencil", "c-gold"), " ", t("auTreeLv")),
       h("div", { class: "sub" }, t("auTreeLvSub")), h("div", { class: "lr-sec-v au-tree-lv" }, ...auList("tree:leveling", [], [], ["passive"]))) : null,
     planCard(r.plan, r.points),
+    h("div", { class: "card" }, damagePathAdvice(null, r, viewTree)),
     asc.error ? h("div", { class: "card" }, h("p", { class: "muted" }, asc.error))
       : foldedCard(ascendancyCard(asc, graph), "ascendancy", asc.ascendancy ? t("tvAscPoints", asc.points, asc.maxPoints) : null),
     auSecNote("jewels"),
@@ -4197,11 +4266,11 @@ function lrPart(p, trade) {
 }
 
 // The campaign's stages by level (poe2lab.analysis.leveling.stages) for a plan with no roadmap of the program's
-const LR_STAGES = [["act1", 1, 15], ["act2", 16, 32], ["act3", 33, 45], ["act4", 46, 53], ["interlude", 54, 64], ["maps", 65, null]];
+const LR_STAGES = [["act1", 1, 15], ["act2", 16, 30], ["act3", 31, 45], ["act4", 46, 53], ["act5", 54, 59], ["act6", 60, 64], ["maps", 65, null]];
 const LV_AUTHOR_PARTS = ["links", "weapon", "tree", "gear", "note", "skills", "gems"];
 const lvHas = (stage) => LV_AUTHOR_PARTS.some((part) => { const b = auBlock(`lv:${stage}:${part}`); return b.text || (b.links || b.list || []).length; });
 // the author wrote the levelling (the constructor's step 1 or 2)
-const authorLevels = () => LR_STAGES.some(([k]) => lvHas(k)) || !!auStart() || !!auBlock("lv:intro").text;
+const authorLevels = () => lvHas("interlude") || LR_STAGES.some(([k]) => lvHas(k)) || !!auStart() || !!auBlock("lv:intro").text;
 
 // the author's plan: each stage the author described - the links, the weapon, the passives in order, the gear, the
 // stage's mechanics - and the build's start; the program's plan one press away
@@ -4227,11 +4296,12 @@ function drawAuthorLeveling(card, d) {
       id("note").text ? h("div", { class: "au-text small" }, ...auRich(id("note").text)) : null);
   };
   const shown = LR_STAGES.filter(([k]) => lvHas(k));
+  if (lvHas("interlude")) shown.splice(shown.at(-1)?.[0] === "maps" ? -1 : shown.length, 0, ["interlude", 54, 64]);
   const other = h("button", { class: "ghost small", onclick: () => { state.lvView = "program"; drawLeveling(card, d); } }, t("lrProgramPlan"));
   card.replaceChildren(...[head, auNote("lv:intro", null),
     h("div", { class: "lr-switch" }, h("span", { class: "lr-flag" }, "🚩"), h("div", {},
       d.roadmap && d.roadmap.switch && d.roadmap.switch.level ? h("div", { class: "muted small" }, t("stProgramLevel", d.roadmap.switch.level)) : null, auStart())),
-    shown.length ? h("div", { class: "lr-stages lr-author", style: `--n:${shown.length}` }, shown.map(stage)) : null,
+    shown.length ? h("div", { class: "lr-timeline" }, h("div", { class: "lr-stages lr-author", style: `--n:${shown.length}` }, shown.map(stage))) : null,
     h("div", { class: "row" }, other, h("span", { class: "muted small" }, t("lrProgramHint")))].filter(Boolean));
 }
 
@@ -4354,7 +4424,7 @@ function levelingNote() {
 // ---------- the campaign's rewards: which to take (poe2lab.analysis.quests) ----------
 // Each option of a choice priced by PoB in its place on this build; the player marks what they took, and every
 // number counts it from then on (the answer is set in PoB's configuration and kept in the build profile).
-const QUEST_ACT = { 1: "act1", 2: "act2", 3: "act3", 4: "act4", 5: "interlude" };
+const QUEST_ACT = { 1: "act1", 2: "act2", 3: "act3", 4: "act4", 5: "act5", 6: "act6" };
 // the choices' own names: the lessons are official, the quests are named by what they give
 const QUEST_OPTION_NAMES = { "Tribal Medicine": ["Kaom's Lesson", "Rakiata's Lesson"] };
 const questsData = () => cached(`quests:${state.mode}`, () => api(`/api/quests?mode=${state.mode}&${buildQuery()}`));
@@ -4376,6 +4446,26 @@ async function saveQuest(var_, value) {
   state.cache[`quests:${state.mode}`] = Promise.resolve(nd);
   toast(t("qSaved"), true);
   return nd;
+}
+
+function spiritRewards() {
+  const box = h("fieldset", { class: "stack small" }, t("qSpiritCheck"));
+  questsData().then(({ fixed }) => {
+    for (const q of fixed.filter((r) => r.lines.some((l) => /to Spirit$/i.test(l)))) {
+      const input = h("input", { type: "checkbox", checked: q.taken, onchange: async () => {
+        box.disabled = true;
+        try {
+          await saveQuest(q.var, input.checked);
+          if (box.isConnected) switchTab(state.tab);
+        } catch (e) {
+          input.checked = q.taken;
+          toast(e.message);
+        } finally { box.disabled = false; }
+      } });
+      box.append(h("label", { class: "row" }, input, questName(q), " · ", trMod(q.stat)));
+    }
+  }).catch((e) => { box.textContent = e.message; });
+  return box;
 }
 
 function questsCard() {
@@ -5365,7 +5455,35 @@ function openTreeViewer(graph, tree, asc, opts = {}) {
     }
     return best;
   }
+  const impacts = new Map();
+  let impactTimer, impactNode;
+  function impactView(n) {
+    const impact = impacts.get(n);
+    if (!impact) return null;
+    const flat = Object.entries(impact.flat);
+    return h("div", { class: "small" }, h("b", {}, t(n.alloc ? "tvSingleOff" : "tvSingleOn")),
+      !flat.length || METRIC.some(([k]) => Math.abs(impact.changes[k]) >= 0.05)
+        ? deltas(impact.changes, METRIC, 0.05) : null,
+      h("div", { class: "deltas" }, flat.map(([k, v]) =>
+        h("span", { class: "delta " + (v > 0 ? "pos" : "neg") }, t("st_" + k), " ", v > 0 ? "+" : "", fmt(v)))));
+  }
+  function fitTip() {
+    tip.style.top = Math.max(0, Math.min(lastTip[1] + 16, overlay.clientHeight - tip.offsetHeight - 4)) + "px";
+  }
   function showTip(n, x, y) {
+    if (impactNode !== n) {
+      clearTimeout(impactTimer);
+      impactNode = n;
+      if (n && !["ClassStart", "AscendClassStart"].includes(n.type) && !impacts.has(n)) {
+        const url = `/api/tree/impact?node=${n.id}&${buildQuery()}`;
+        impactTimer = setTimeout(async () => {
+          if (!overlay.isConnected) return;
+          try { impacts.set(n, await api(url)); }
+          catch { impacts.set(n, null); }
+          if (impactNode === n && overlay.isConnected && !tip.classList.contains("hidden")) showTip(n, ...lastTip);
+        }, 170);
+      }
+    }
     if (!n) { tip.classList.add("hidden"); return; }
     lastTip = [x, y];
     const tags = [n.alloc ? (n.mode ? t("tvWsSet", n.mode) : t("tvAlloc")) : null,
@@ -5387,15 +5505,18 @@ function openTreeViewer(graph, tree, asc, opts = {}) {
       n.jewel && n.jewel.lines ? h("ul", { class: "item-lines small" }, n.jewel.lines.map((l) => h("li", {}, trMod(l)))) : null,
       n.jewel ? jewelEffect(n.jewel.effect) : null,
       auTipBox("node:" + n.id), ...auElNotes([["node:" + n.id, trName(n.name)]]),
-      stats(n.stats), w && w.changes ? h("div", { class: "small" }, h("span", { class: "muted" }, t("tvWorth", fmt(w.value, 1), w.points)), deltas(w.changes, METRIC, 0.3)) : null,
+      stats(n.stats),
+      impactView(n),
+      w && w.changes ? h("div", { class: "small" }, h("span", { class: "muted" }, t("tvWorth", fmt(w.value, 1), w.points)), deltas(w.changes, METRIC, 0.3)) : null,
       act ? h("div", { class: "tv-act " + (why ? "warn" : n.alloc ? "neg" : "pos") }, act) : null].filter(Boolean));
     tip.classList.remove("hidden");
     const bw = overlay.clientWidth;
     tip.style.left = `${Math.min(x + 16, bw - 340)}px`;
-    tip.style.top = `${y + 16}px`;
+    fitTip();
   }
 
   let drag = null;
+  canvas.addEventListener("mouseleave", () => { if (!pinned) { hover = null; showTip(null); scheduleDraw(); } });
   canvas.addEventListener("mousedown", (e) => { drag = { x: e.clientX, y: e.clientY, ox, oy, moved: false }; });
   window.addEventListener("mouseup", () => { drag = null; }, { once: false });
   canvas.addEventListener("mousemove", (e) => {
@@ -5413,6 +5534,7 @@ function openTreeViewer(graph, tree, asc, opts = {}) {
   // the tree as the server has it now, after an edit (a click, a jewel, a package); `n`: the node whose tip to show
   async function refreshGraph(n, tipAt) {
     const fresh = await api(`/api/tree/graph?${buildQuery()}`);
+    impacts.clear();
     graph.nodes = fresh.nodes;
     graph.budget = fresh.budget;
     graph.frames = fresh.frames;
@@ -5504,17 +5626,88 @@ function loadAllGems() {
   }
   return gemAllLoading;
 }
-function gemTipCard(name, note, author = true) {
-  const gem = GEM_TIPS.get(name) || GEM_ALL.get(name);
+let closeCanvasGem;
+function canvasGem(el, name, gem) {
+  el.tabIndex = 0;
+  const open = () => {
+    closeCanvasGem?.();
+    const data = gem || GEM_TIPS.get(name) || GEM_ALL.get(name);
+    const card = gemTipCard(name, null, true, data);
+    if (!card) return;
+    if (data?.level) card.querySelector(".row")?.append(h("span", { class: "muted small" }, t("ctGemLv", data.level, data.quality)));
+    const ids = (data?.terms || []).filter(id => TERMS[id]);
+    const explain = (id) => {
+      const term = TERMS[id];
+      extra.replaceChildren(h("b", {}, termName(id)), h("div", { class: "term-text" },
+        termText((LANG !== "en" && term.textLocal) || term.text || "")));
+      extra.hidden = false;
+      extra.scrollTop = 0;
+      box.style.top = Math.max(6, Math.min(r.top, innerHeight - box.offsetHeight - 8)) + "px";
+    };
+    const extra = h("div", { class: "cg-definition small", hidden: true });
+    const keyword = (id, label) => h("button", { class: "term-link", onmouseenter: () => explain(id),
+      onfocus: () => explain(id), onclick: () => showTerm(id) }, label);
+    const names = new Map(ids.flatMap(id => [termName(id), TERMS[id].name].filter(Boolean).map(s => [s.toLowerCase(), id])));
+    const terms = [...names.keys()].sort((a,b) => b.length - a.length);
+    if (terms.length) {
+      for (const line of card.querySelectorAll(".cg-desc, .item-lines li")) {
+        const text = line.textContent;
+        const lower = text.toLowerCase();
+        const parts = [];
+        let from = 0;
+        const word = c => c && /[\p{L}\p{N}]/u.test(c);
+        for (let i = 0; i < text.length; i++) {
+          if (word(text[i-1])) continue;
+          const key = terms.find(k => lower.startsWith(k, i) && !word(text[i+k.length]));
+          if (!key) continue;
+          parts.push(text.slice(from, i), keyword(names.get(key), text.slice(i, i + key.length)));
+          from = i + key.length;
+          i = from - 1;
+        }
+        line.replaceChildren(...parts, text.slice(from));
+      }
+      card.append(h("div", { class: "row small" }, ids.map(id => keyword(id, termName(id)))));
+    }
+    const box = h("aside", { class: "card cg-tooltip" }, card, extra);
+    document.body.append(box);
+    const r = el.getBoundingClientRect();
+    const left = r.right + box.offsetWidth + 12 < innerWidth ? r.right + 6 : r.left - box.offsetWidth - 6;
+    box.style.left = Math.max(6, Math.min(left, innerWidth - box.offsetWidth - 6)) + "px";
+    box.style.top = Math.max(6, Math.min(r.top, innerHeight - box.offsetHeight - 8)) + "px";
+    let timer;
+    const close = () => {
+      clearTimeout(timer);
+      box.remove();
+      if (closeCanvasGem === close) closeCanvasGem = null;
+      el.onmouseleave = el.onpointerdown = el.ondragstart = null;
+      document.removeEventListener("keydown", escape);
+      window.removeEventListener("scroll", scroll, true);
+    };
+    const escape = e => { if (e.key === "Escape") close(); };
+    const scroll = e => { if (!box.contains(e.target)) close(); };
+    closeCanvasGem = close;
+    document.addEventListener("keydown", escape);
+    window.addEventListener("scroll", scroll, true);
+    box.onmouseenter = () => clearTimeout(timer);
+    box.onfocusin = () => clearTimeout(timer);
+    box.onmouseleave = el.onmouseleave = () => { clearTimeout(timer); timer = setTimeout(close, 300); };
+    el.ondragstart = el.onpointerdown = close;
+  };
+  el.onmouseenter = open;
+  el.onfocus = () => { if (el.matches(":focus-visible")) open(); };
+  return el;
+}
+
+function gemTipCard(name, note, author = true, gem = GEM_TIPS.get(name) || GEM_ALL.get(name)) {
   const own = author ? auTipBox("gem:" + name) : null;
   if (!gem && !note && !own && (LANG === "en" || trName(name) === name)) return null;  // nothing to add to the name
   const lines = gem ? (LANG !== "en" && gem.linesLocal && gem.linesLocal.length ? gem.linesLocal : (gem.lines || []).map(trMod)) : [];
-  const desc = gem && gameText(gem.description);
+  const desc = gem && (gameText(gem.description) || gem.description);
   return h("div", { class: "stack" }, own,
     h("div", { class: "row", style: "gap:8px;align-items:center" }, icon(name), h("b", {}, trName(name)),
       gem ? h("span", { class: "muted small" }, gem.support ? t("skTipSupport") : t("skTipActive")) : null),
     LANG !== "en" && trName(name) !== name ? h("div", { class: "muted small" }, name) : null,
-    desc ? h("div", { class: "small" }, desc) : null,
+    desc ? h("div", { class: "small cg-desc" }, desc) : null,
     lines.length ? h("ul", { class: "item-lines small" }, lines.map((l) => h("li", {}, l))) : null,
     gem && gem.mechanics ? mechChips(gem) : null,
     note ? h("div", { class: "hint" }, note) : null);
@@ -5625,10 +5818,13 @@ function skillLinksCard() {
 
 function renderSkillsBuild(r) {
   for (const [k, m] of Object.entries(r.mechanics || {})) MECH_NAMES[k] = LANG === "en" ? MECH_EN[k] || m.name : m.name;
-  TERMS = r.terms || {};
+  TERMS = { ...TERMS, ...r.terms };
   // a gem or unique of a link; the pointer over it shows what it is (the game's description, its lines, what it
   // creates and uses) - the same data as its card below
-  for (const g of r.groups) for (const gem of g.gems) GEM_TIPS.set(gem.name, gem);
+  for (const g of r.groups) for (const gem of g.gems) {
+    GEM_TIPS.set(gem.name, gem);
+    GEM_TIPS.set(skillLabel(gem.name), gem);
+  }
   const itemsByName = new Map((r.items || []).map((it) => [it.name, it]));
   const itemTip = (name) => {
     const it = itemsByName.get(name);
@@ -5725,7 +5921,7 @@ function renderSkillsBuild(r) {
     else if (Math.abs(d) >= 0.5) { cls = d > 0 ? "pos" : "neg"; value = pct(d); why = measured; }
     else if (Math.abs(e) >= 0.5) { cls = e > 0 ? "pos" : "neg"; value = `eHP ${pct(e)}`; why = measured; }
     const title = [why, fits ? t("skFits", fits) : "", shown.length ? `${t("skUnseen")} ${shown.join("; ")}` : ""].filter(Boolean).join("\n");
-    return h("span", { class: `sk-pill ${cls}` }, gemName(gem.name), h("b", { class: "sk-pill-v", title }, value));
+    return h("span", { class: `sk-pill ${cls}` }, canvasGem(h("span", { class: "named pk-node" }, icon(gem.name), trName(gem.name)), gem.name, gem), h("b", { class: "sk-pill-v", title }, value));
   };
   // a skill's own numbers in a line: its damage per second, crit, how often
   const headNums = (g) => {
@@ -5740,7 +5936,7 @@ function renderSkillsBuild(r) {
     const supports = g.gems.filter((x) => x.support);
     const nums = headNums(g);
     const card = h("div", { class: "card sk-group" + (g.enabled ? "" : " off") + (g.main ? " wide" : ""), "data-group": g.index },
-      h("div", { class: "sk-head" }, h("h3", {}, `${g.index}. `, g.actives.map((a, i) => [i ? " + " : "", gemName(a.name)])),
+      h("div", { class: "sk-head" }, h("h3", {}, `${g.index}. `, visibleSkills(g).map((a, i) => [i ? " + " : "", gemName(a)])),
         g.main ? chip("tag", t("skMain")) : null, g.enabled ? null : chip("warn", t("skDisabled")),
         g.slot ? h("span", { class: "muted small" }, slotName(g.slot)) : null, nums,
         g.actives.length ? weaponSetPicker(g.index, g.weaponSet, g.fixedSet) : null),
@@ -5768,7 +5964,7 @@ function renderSkillsBuild(r) {
   // the links as the constructor's canvas: the same arrows and conditions (the dummy counts them), each card with
   // its skills' numbers and its supports' worth; the full cards under it
   const cgData = { skills: r.groups.filter((g) => g.gems.length).map((g) => ({ id: "sk:" + g.actives.map((a) => a.name).join("+"),
-    enabled: g.enabled, main: g.main, actives: g.actives.map((a) => a.name), g,
+    index: g.index, enabled: g.enabled, main: g.main, actives: g.actives.map((a) => a.name), g,
     gems: g.gems.map((x) => ({ name: x.name, support: x.support, enabled: x.enabled })) })) };
   const canvas = h("div");
   const drawCanvas = () => canvas.replaceChildren(ctSkillGraph(cgData, { redraw: drawCanvas, width: 290,
@@ -5789,9 +5985,9 @@ const DMG_RU = { cold: "холод", fire: "огонь", lightning: "молни�
 const UNIQUE_START_LEVEL = 30;  // a unique worn from this level or lower: for the start, to level faster
 const UNIQUE_DEAR_DIV = 1;  // from this price (divines) it is marked dear
 function renderUniqueLinks(r, reload) {
-  TERMS = r.terms || {};
+  TERMS = { ...TERMS, ...r.terms };
   const mech = (k) => (LANG === "en" && MECH_EN[k]) || r.mechanics[k] || k;
-  const skills = (list) => list.map((n, i) => [i ? ", " : "", gemName(n)]);
+  const skills = (list) => [...new Set(list.map(skillLabel))].map((n, i) => [i ? ", " : "", gemName(n)]);
   const reason = (x) => {
     if (x.kind === "uses") return [t("unUses", mech(x.mechanic)), " ", skills(x.skills)];
     if (x.kind === "creates") return [t("unCreates", mech(x.mechanic)), " ", skills(x.skills)];
@@ -5943,7 +6139,7 @@ function renderSkillsLeveling(r) {
     const ahead = r.timeline.filter((x) => x.level > level).slice(0, 4);
     next.replaceChildren(h("h3", {}, t("lvNext")), ahead.length ? h("div", { class: "lv-next" }, ahead.map((x) => h("div", { class: "lv-mile" },
       h("b", {}, t("lvAt", x.level)), x.gems.map((g) => gemHover(h("div", { class: "named pk-node" }, icon(g.name), trName(g.name)), g.name,
-        g.support ? t("lvForSkills", g.skills.map(trName).join(", ")) : null))))) : h("p", { class: "muted" }, t("lvNothingNext")));
+        g.support ? t("lvForSkills", [...new Set(g.skills.map(trName))].join(", ")) : null))))) : h("p", { class: "muted" }, t("lvNothingNext")));
   };
   set(level);
   const target = (state.build.profileRaw || {}).target;

@@ -353,6 +353,7 @@ return _poe2lab_json(env and env.player.modDB:Sum("BASE", nil, "SurroundedMinimu
         if not g["enabled"]:
             continue
         supports = [x["name"] for x in g["gems"] if x["support"] and x["enabled"]]
+        owners = [x["name"].removeprefix("Load ") for x in g["gems"] if not x["support"]]
         aura = any(a["name"] == "Blasphemy" for a in g["actives"])
         for i, a in enumerate(g["actives"], 1):
             types = set(a["types"])
@@ -374,6 +375,8 @@ return _poe2lab_json(env and env.player.modDB:Sum("BASE", nil, "SurroundedMinimu
             own = [n["text"] for n in beyond["notCounted"] if not n.get("item")]
             out.append({
                 "id": f"{g['index']}:{i}", "group": g["index"], "index": i, "name": a["name"], "kind": kind,
+                "effectId": a.get("effectId"),
+                "owner": a["name"] if a["name"] in owners else (owners or [g["actives"][0]["name"]])[0],
                 "weaponSet": ws, "boundSet": g.get("weaponSet") or 0, "fixedSet": bool(g.get("fixedSet")),
                 "flight": beyond["flight"], "notCounted": beyond["notCounted"],
                 "returnAfter": beyond["returnAfter"],
@@ -615,11 +618,14 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
         dummies.append(Dummy(str(d["id"]), float(d["x"]), float(d["y"]), kind, max(0.2, min(r, 10.0))))
     mirrors = [(float(m["x"]), float(m["y"])) for m in scenario.get("mirrors") or []]
     level = int(scenario.get("level") or 83)
-    places = {k: v for k, v in (scenario.get("skills") or {}).items() if k in by_id and v.get("on", True)}
+    excluded = set(scenario.get("excluded") or [])
+    places = {k: v for k, v in (scenario.get("skills") or {}).items() if k in by_id and k not in excluded and v.get("on", True)}
     curse_places = {k: v for k, v in (scenario.get("curses") or {}).items() if k in by_id}
     # mirrors: they appear at the Mirror of Refraction's rate; the uses that pass one share them
     mirror_skill = next((s for s in catalogue if s["kind"] == "mirror"), None)
     mirror_rate = 1 / mirror_skill["cooldown"] if mirror_skill and mirror_skill["cooldown"] else 0.0
+    if mirror_skill and mirror_skill["id"] in excluded:
+        mirror_skill, mirrors, mirror_rate = None, [], 0.0
     if mirror_skill and scenario.get("mirrorCopies"):  # what the player sees come out of one mirror
         mirror_skill = {**mirror_skill, "copies": max(1, min(int(scenario["mirrorCopies"]), 20))}
 
@@ -635,7 +641,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
     cycles: dict[str, dict] = {}
     for i, p in places.items():
         g = p.get("generator")
-        if p.get("mode") == "charges" and by_id[i].get("consumes") and g in by_id:
+        if p.get("mode") == "charges" and by_id[i].get("consumes") and g in by_id and g not in excluded:
             cycles[i] = charge_cycle(by_id[i], by_id[g], p.get("gain"))
             cycles[i]["generatorId"] = g
     fed = {c["generatorId"]: c for c in cycles.values()}
@@ -650,6 +656,8 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             if src not in places or src in seen or s["id"] in seen:
                 return 0.0
             return rate_of(by_id[src], places[src], seen | {s["id"]}) * float(p.get("per") or 1)
+        if p.get("mode") == "charges" and p.get("generator") in excluded:
+            return 0.0
         if s["id"] in cycles:
             return cycles[s["id"]]["consumer"]
         if p.get("mode") == "generator":  # refilling a consumer's charges: its share of the cycle
@@ -683,7 +691,8 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
                 crit_share[i] = (max(0.0, min(float(own), 100.0)) / 100 if own not in (None, "")
                                  else min(1.0, gained(kind) / attacks) if attacks else 0.0)
     # a wall shattered by the character's own skills (a warcry, a slam, Shield Charge) deals its "more"
-    shatters = any(s.get("warcry") or "Slam" in s["types"] or s["name"] == "Shield Charge" for s in catalogue)
+    shatters = any(s.get("warcry") or "Slam" in s["types"] or s["name"] == "Shield Charge"
+                   for s in catalogue if s["id"] not in excluded)
 
     # each dummy's state: the ailments the skills put on it, the curses whose zone it is in
     states: dict[str, set] = {d.id: set(scenario.get("always") or []) for d in dummies}
@@ -710,7 +719,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             if n:
                 states[i] |= {x for x in put if x in STATES}
     # ignites that spread: the dummies near a burning one burn too
-    rules = {r["line"]: r for sk in catalogue for r in sk.get("gearRules") or []}.values()
+    rules = {r["line"]: r for sk in catalogue if sk["id"] not in excluded for r in sk.get("gearRules") or []}.values()
     spreads = [r for r in rules if r["kind"] == "spread" and r["ailment"] == "ignite"]
     if spreads:
         reach = max(r["radius"] for r in spreads)
@@ -749,7 +758,7 @@ def calc(engine, scenario: dict, catalogue: list[dict] | None = None) -> dict:
             continue
         curse_gems.append(s)
         p = curse_places.get(s["id"], {})
-        if not p.get("on", True):
+        if s["id"] in excluded or not p.get("on", True):
             continue
         ax, ay = origin if s["inAura"] else (float(p.get("x", 6)), float(p.get("y", 0)))
         r = s["radius"] or 2.0
@@ -1257,7 +1266,10 @@ def apply_graph(scenario: dict, catalogue: list[dict], graph: dict | None) -> di
     if not graph:
         return scenario
     by_name = {}
+    excluded = set(scenario.get("excluded") or [])
     for c in catalogue:
+        if c["id"] in excluded and c["kind"] not in ("damage", "warcry"):
+            continue
         by_name.setdefault(c["name"], c)
     out = {**scenario, "skills": {k: dict(v) for k, v in (scenario.get("skills") or {}).items()}}
     places, done = out["skills"], []
@@ -1271,7 +1283,7 @@ def apply_graph(scenario: dict, catalogue: list[dict], graph: dict | None) -> di
     for gid, n in (graph.get("nodes") or {}).items():
         for name in gid[3:].split("+"):
             sk = by_name.get(name)
-            if not sk or sk["id"] not in places:
+            if not sk or sk["id"] in excluded or sk["id"] not in places:
                 continue
             if n.get("states"):
                 add(places[sk["id"]], "states", [x for x in n["states"] if x in STATES])
@@ -1285,6 +1297,8 @@ def apply_graph(scenario: dict, catalogue: list[dict], graph: dict | None) -> di
         if not a or not b or b["id"] not in places:
             continue
         pb, kind = places[b["id"]], e["kind"]
+        if b["id"] in excluded or (a["id"] in excluded and kind not in ("charges", "triggers")):
+            continue
         states = [x for x in e.get("states") or [] if x in STATES]
         if kind in ("applies", "buff") and states:
             add(pb, "states", states)

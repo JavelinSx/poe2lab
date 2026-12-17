@@ -45,10 +45,19 @@ function cgPlaces(groups, g) {
 // opts: redraw (the page's own: the constructor's by default), width of a card, extra(grp) - more in a card,
 // height(grp) - a card's height estimate for the first layout
 function ctSkillGraph(d, opts = {}) {
+  if (!opts.extra) {
+    const build = state.build.name;
+    DATA.skills("build").then(data => {
+      if (state.build?.name !== build) return;
+      TERMS = { ...TERMS, ...data.terms };
+      for (const g of data.groups) for (const gem of g.gems) GEM_TIPS.set(gem.name, gem);
+    }).catch(() => loadAllGems());
+  }
   CG.redraw = opts.redraw || ctDraw;
   CG.w = opts.width || CG_W;
   CG.height = opts.height || null;
   const CW = CG.w;
+  d = { ...d, skills: d.skills.map(group => ({ ...group, actives: visibleSkills(group) })) };
   const groups = d.skills.filter((x) => x.enabled && x.actives.length);
   const g = cgGraph();
   const at = cgPlaces(groups, g);
@@ -94,8 +103,8 @@ function ctSkillGraph(d, opts = {}) {
     const sups = grp.gems.filter((x) => x.support && x.enabled);
     const chips = [...(n.states || []), ...(n.conds || [])];
     const el = h("div", { class: "cg-node" + (grp.main ? " main" : "") + (CG.linkFrom === grp.id ? " linking" : ""), style: `left:${p.x}px;top:${p.y}px;width:${CW}px` },
-      h("div", { class: "cg-head" }, grp.actives.map((a) => h("span", { class: "cg-skill" }, icon(a), h("b", {}, trName(a))))),
-      opts.extra ? null : h("div", { class: "cg-sups" }, sups.map((x) => h("span", { title: trName(x.name) }, icon(x.name) || trName(x.name)))),
+      h("div", { class: "cg-head" }, grp.actives.map((a) => canvasGem(h("span", { class: "cg-skill" }, icon(a), h("b", {}, trName(a))), a, grp.g?.gems.find(x => skillLabel(x.name) === a)))),
+      opts.extra ? null : h("div", { class: "cg-sups" }, sups.map((x) => canvasGem(h("span", {}, icon(x.name) || trName(x.name)), x.name))),
       opts.extra ? opts.extra(grp) : null,
       chips.length ? h("div", { class: "cg-chips" }, chips.map((c) => h("span", { class: "chip small" }, cgCondName(c)))) : null,
       h("div", { class: "cg-tools" },
@@ -142,6 +151,7 @@ function ctSkillGraph(d, opts = {}) {
   return h("div", { class: "card stack cg-card" },
     h("div", { class: "row" }, h("b", {}, "🔗 ", t("cgTitle")), h("span", { class: "hint" }, CG.linkFrom ? t("cgPickTarget") : t("cgHint"))),
     h("div", { class: "cg-legend small muted" }, CG_KINDS.map((k) => h("span", { class: "cg-leg " + k }, CG_ICON[k], " ", t("cgKind_" + k)))),
+    skillRoleBoard(d.skills),
     h("div", { class: "cg-scroll" }, board),
     h("div", { class: "small muted" }, t("cgDummyNote")));
 }

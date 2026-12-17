@@ -114,7 +114,7 @@ def test_the_roadmap_goes_act_by_act(titan):
     r = leveling.roadmap(engine, bp.rage, bp.mana_sustained, {"way": "mace:physical", "trade": True, "pace": "safe"},
                          character_level=20)
     keys = [s["key"] for s in r["stages"]]
-    assert keys == ["act1", "act2", "act3", "act4", "interlude", "maps"]
+    assert keys == ["act1", "act2", "act3", "act4", "act5", "act6", "maps"]
     assert [s["key"] for s in r["stages"] if s["switch"]] == [r["switch"]["stage"]] == ["act3"]
     assert [s["key"] for s in r["stages"] if s["here"]] == ["act2"]
     assert r["stages"][0]["skills"][0]["name"] == "Boneshatter" and r["stages"][1]["penalty"] == -10

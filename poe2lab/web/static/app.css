@@ -1880,3 +1880,34 @@ div.eg-q-mod { user-select: none; }
 .pc-row input { accent-color:var(--gold); }
 .pc-dialog .hidden { display:none; }
 @container main (max-width:760px) { .ws-paste .pc-actions { grid-column:1/-1; } .pc-actions .ws-go { flex:auto; } }
+
+/* Interactive gem descriptions and the overview's skill assignment. */
+.cg-tooltip { display: flex; flex-direction: column; position: fixed; z-index: 98; width: min(420px, 96vw); max-height: 85vh; overflow-y: auto;
+  overscroll-behavior: contain; box-shadow: 0 10px 40px #0009; border-color: var(--gold); }
+.cg-tooltip > .stack { overflow-y: auto; min-height: 0; }
+.cg-tooltip .term-link { display: inline; padding: 0; border: 0; border-bottom: 1px dotted; background: none;
+  color: #d7adff; font: inherit; border-radius: 0; cursor: help; }
+.cg-tooltip .term-link:hover, .cg-tooltip .term-link:focus-visible { color: var(--gold); }
+.cg-desc { white-space: pre-line; }
+.cg-definition { flex: none; padding: 10px; background: var(--panel-2);
+  margin-top: 8px; border: 1px solid var(--line); border-radius: 7px; max-height: 32vh; overflow: auto; }
+.term-pop { z-index: 100; max-height: 75vh; overflow: auto; }
+.sr-board { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.sr-zone { border: 1px dashed var(--line); border-radius: 9px; background: var(--panel-2); padding: 9px; min-height: 95px; }
+.sr-zone.srPool { grid-column: 1/-1; min-height: 0; }
+.sr-zone.over, .sr-zone:focus-within { border-color: var(--gold); }
+.sr-title { width: 100%; text-align: left; margin-bottom: 6px; }
+.srAtk .sr-title { color: #ffa78f; }
+.srDef .sr-title { color: #94ceff; }
+.srBuff .sr-title { color: #86ddb4; }
+.sr-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.sr-skill { cursor: grab; white-space: normal; text-align: left; overflow-wrap: anywhere;
+  color: inherit; background: var(--panel); border: 1px solid var(--line); padding: 5px 8px; }
+.sr-skill .ico { width: 32px; height: 32px; pointer-events: none; }
+.sr-skill.picked { border-color: var(--gold); background: var(--gold-soft); }
+@media (max-width: 700px) { .sr-board { grid-template-columns: 1fr; } }
+
+.sc-types { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(285px,100%),1fr)); gap: 8px; }
+.sc-type { padding: 10px 12px; background: var(--panel-2); border-radius: 8px; line-height: 1.5; }
+.sc-type > b { color: var(--gold); }
+.sc-card .sc-row { border-bottom: 1px solid var(--line); padding: 7px 0; }

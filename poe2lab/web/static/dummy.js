@@ -187,7 +187,7 @@ function dmField(draw) {
   // curses: their zone (around the character when Blasphemy carries them)
   DM.cat.filter((s) => s.kind === "curse").forEach((s) => {
     const p = sc.curses[s.id];
-    if (!p || !p.on) return;
+    if (!p || !p.on || !dmIncluded(s)) return;
     const cx = s.inAura ? at.x : p.x, cy = s.inAura ? at.y : p.y;
     svg.append(el("circle", { cx: X(cx), cy: Y(cy), r: (s.radius || 2) * k, class: "dm-curse" }, el("title", {}, `${trName(s.name)} · ${fmt(s.radius, 1)} м`)));
     if (!s.inAura) {
@@ -199,7 +199,7 @@ function dmField(draw) {
   // each skill: its area at its target, or its projectiles' way from the character
   dmg.forEach((s, i) => {
     const p = sc.skills[s.id];
-    if (!p || !p.on) return;
+    if (!p || !p.on || !dmIncluded(s)) return;
     const color = DM_SKILL_COLORS[i % DM_SKILL_COLORS.length];
     if (s.projectile) {
       const a = Math.atan2(p.y - at.y, p.x - at.x), len = Math.min(p.range || 15, s.duration > 0 ? s.duration * (p.speed || 4) * (s.speedMod || 1) : Infinity);
@@ -216,10 +216,10 @@ function dmField(draw) {
   svg.append(el("g", { class: "dm-crystals" }));
   // mirrors
   // at random: where they may appear, a circle around you (no spots to drag)
-  if (sc.mirrorPlace !== "fixed" && DM.cat.some((s) => s.kind === "mirror")) {
+  if (sc.mirrorPlace !== "fixed" && DM.cat.some((s) => s.kind === "mirror" && dmIncluded(s))) {
     svg.append(el("circle", { cx: X(at.x), cy: Y(at.y), r: (DM.mirrorSpread || 4) * k, class: "dm-mirror-zone" }, el("title", {}, t("dmMirrorZone"))));
   }
-  (sc.mirrorPlace === "fixed" ? sc.mirrors : []).forEach((m, i) => {
+  (sc.mirrorPlace === "fixed" && DM.cat.some(s => s.kind === "mirror" && dmIncluded(s)) ? sc.mirrors : []).forEach((m, i) => {
     const d = el("rect", { x: X(m.x) - 6, y: Y(m.y) - 6, width: 12, height: 12, transform: `rotate(45 ${X(m.x)} ${Y(m.y)})`, class: "dm-mirror" },
       el("title", {}, t("dmMirror")));
     d.addEventListener("dblclick", () => { sc.mirrors.splice(i, 1); dmChanged(); });
@@ -272,12 +272,59 @@ function dmNotCounted(s) {
 }
 
 // the panel: each skill's use and what it puts on the dummies in its area, the curses, the mirrors
+function dmEffectName(s) {
+  if (s.name !== "Living Lightning") return trName(s.name);
+  const type = s.effectId?.includes("Attack") ? "attack" : s.effectId?.includes("Spell") ? "spell" : null;
+  return trName(s.name) + " · " + t("dmSummon") + " · " + (type ? t("scKind_" + type) : "#" + s.index);
+}
+
+// Keep each effect's calculation and settings under a single support heading.
+function dmEffectGroups(rows, render, results = false) {
+  const groups = new Map(), out = [];
+  rows.forEach((s, i) => {
+    if (!["Living Lightning", "Living Bolt (Attack)", "Living Bolt (Spell)"].includes(s.name)) {
+      out.push(render(s, i));
+      return;
+    }
+    const group = s.id.split(":")[0];
+    if (!groups.has(group)) {
+      const bucket = [];
+      groups.set(group, bucket);
+      out.push(bucket);
+    }
+    groups.get(group).push({ s, i });
+  });
+  return out.map(item => {
+    if (!Array.isArray(item)) return item;
+    const children = item.map(({ s, i }) => render(s, i)).filter(Boolean);
+    if (!children.length) return null;
+    const key = (results ? "result:" : "support:") + item[0].s.id.split(":")[0];
+    const total = item.reduce((n, { s }) => n + (s.dps || 0), 0);
+    return h("details", { class: "dm-skill", open: DM.expanded.has(key), ontoggle: ({ target }) => {
+      if (target.isConnected) target.open ? DM.expanded.add(key) : DM.expanded.delete(key);
+    } }, h("summary", {}, icon("Living Lightning"), h("b", {}, trName("Living Lightning")),
+      results ? fmt(total) + " DPS" : t("skTipSupport")), h("div", { class: "stack" }, children));
+  });
+}
+function dmIncluded(s) { return !DM.sc.excluded?.includes(s.id); }
+
 function dmPanel(draw) {
   const sc = DM.sc;
   // the damaging skills, and the warcries with none of their own: how often they go off counts (for each warcry
   // recently, the corpses each one explodes)
   const dmg = DM.cat.filter((s) => s.kind === "damage" || s.kind === "warcry");
+  const excluded = new Set(sc.excluded || []);
+  const change = (s, remove) => {
+    if (remove) excluded.add(s.id);
+    else excluded.delete(s.id);
+    sc.excluded = [...excluded];
+    dmChanged();
+  };
+  const removed = DM.cat.filter(s => excluded.has(s.id));
+  const roles = savedSkillRoles();
+  const roleOf = s => roles[s.group + ":" + skillLabel(s.owner || s.name)] || "srPool";
   const skill = (s, enabled, ...controls) => {
+    if (excluded.has(s.id)) return null;
     const expanded = DM.expanded ??= new Set();
     const elements = s.damageTypes || [];
     return h("details", { class: "dm-skill" + (enabled ? "" : " off"), open: expanded.has(s.id),
@@ -287,10 +334,11 @@ function dmPanel(draw) {
         else expanded.delete(s.id);
       } },
       h("summary", {}, icon(s.name) || h("span", { class: "ico" }, "◆"),
-        h("span", {}, h("b", {}, trName(s.name)), h("span", { class: "dm-elements small muted" },
+        h("span", {}, h("b", {}, dmEffectName(s)), h("span", { class: "dm-elements small muted" },
           elements.length ? elements.map((el) => h("span", { class: el }, t("dmgFull_" + el)))
             : t(s.kind === "damage" ? "dmUnknownDamage" : "dmNoHit")))),
-      h("div", { class: "stack" }, ...controls));
+      h("div", { class: "stack" }, ...controls,
+        h("button", { class: "ghost small neg", onclick: () => change(s, true) }, t("dmExclude"))));
   };
   const card = (s, i) => {
     const p = sc.skills[s.id];
@@ -341,12 +389,12 @@ function dmPanel(draw) {
       p.on && s.projectile && !s.sustained ? dmFlight(s, p) : null,
       dmNotCounted(s));
   };
-  const curses = DM.cat.filter((s) => s.kind === "curse").map((s) => {
+  const curse = (s) => {
     const p = sc.curses[s.id];
     return skill(s, p.on, h("div", { class: "row" },
       h("input", { type: "checkbox", checked: p.on, onchange: (e) => { p.on = e.target.checked; dmChanged(); } }), trName(s.name),
       h("span", { class: "muted small" }, s.inAura ? t("dmAura", fmt(s.radius, 1)) : t("dmZone", fmt(s.radius, 1)))));
-  });
+  };
   const mirror = DM.cat.find((s) => s.kind === "mirror");
   const mirrors = mirror ? skill(mirror, true, h("div", { class: "row" },
     h("span", { class: "muted small" }, t("dmMirrorRate", fmt(mirror.cooldown, 2), sc.mirrors.length))),
@@ -362,8 +410,23 @@ function dmPanel(draw) {
     sc.mirrors.length ? h("button", { class: "ghost small", onclick: () => { sc.mirrors = []; dmChanged(); } }, t("dmNoMirrors")) : null) : null,
   h("div", { class: "hint" }, t("dmMirrorHint"))) : null;
   const reset = h("button", { class: "ghost small", onclick: () => { DM.sc = dmDefault(DM.cat); dmChanged(); } }, t("dmReset"));
-  return h("div", { class: "card stack dm-panel" }, h("div", { class: "row" }, h("h3", {}, t("dmLinks")), reset), ...dmg.map(card),
-    curses.length ? h("div", { class: "section-title" }, t("dmCurses")) : null, ...curses, mirrors);
+  const sections = SKILL_ROLES.map(role => {
+    const rows = DM.cat.filter(s => roleOf(s) === role && dmIncluded(s));
+    const cards = dmEffectGroups(rows.filter(s => dmg.includes(s)), s => card(s, dmg.indexOf(s)));
+    cards.push(...rows.filter(s => s.kind === "curse").map(curse));
+    if (mirror && rows.includes(mirror)) cards.push(mirrors);
+    const passive = new Set();
+    if (role !== "srPool") for (const s of rows) {
+      if (s.kind !== "other" || s.name !== s.owner || passive.has(s.owner)) continue;
+      passive.add(s.owner);
+      cards.push(h("div", { class: "row small" }, gemName(s.name), h("span", { class: "muted" }, t("dmNoHit"))));
+    }
+    return cards.length ? [h("div", { class: "section-title" }, t(role)), ...cards] : [];
+  });
+  return h("div", { class: "card stack dm-panel" }, h("div", { class: "row" }, h("h3", {}, t("dmLinks")), reset), sections,
+    removed.length ? h("details", {}, h("summary", {}, t("dmRestore"), " (", removed.length, ")"),
+      h("div", { class: "row" }, removed.map(s => h("button", { class: "ghost small", onclick: () => change(s, false) }, "+ ", dmEffectName(s))))) : null,
+    );
 }
 
 // the answer: in all, the best single dummy, each skill
@@ -376,7 +439,7 @@ function dmResult() {
     h("div", { class: "row dm-kpis" }, h("div", { class: "dm-kpi" }, h("b", {}, fmt(r.total)), h("span", {}, t("dmTotal", r.dummies.length))),
       h("div", { class: "dm-kpi" }, h("b", {}, fmt(r.best)), h("span", {}, t("dmBest"))),
       r.mirrorShare !== null && r.mirrorShare !== undefined ? h("div", { class: "dm-kpi" }, h("b", {}, `${fmt(r.mirrorShare * 100)}%`), h("span", {}, t("dmMirrorShare"))) : null),
-    h("div", { class: "stack" }, r.skills.map((s) => h("div", { class: "dm-bar" }, h("span", { class: "dm-bar-n" }, gemName(s.name), s.explosions ? ` — ${t("dmExplosions")}` : ""),
+    h("div", { class: "stack" }, dmEffectGroups(r.skills, (s) => h("div", { class: "dm-bar" }, h("span", { class: "dm-bar-n" }, s.name === "Living Lightning" ? dmEffectName(DM.cat.find(c => c.id === s.id) || s) : gemName(s.name), s.explosions ? ` — ${t("dmExplosions")}` : ""),
       h("span", { class: "dm-bar-v" }, h("i", { style: `width:${Math.max(1, s.dps / top * 100)}%` })),
       h("b", {}, fmt(s.dps)), h("span", { class: "muted small" }, t("dmUses", fmt(s.uses, 2), s.hit),
         s.sim ? h("div", { class: "small" }, t("dmSimStats", fmt(s.sim.shattered, 1), fmt(s.sim.copiesPerCast, 1), fmt(s.sim.hitsPerCast, 1), fmt(s.sim.avgPierced, 1), s.sim.maxPierced, Math.max(0, ...(s.sim.inAir || [0])))) : null,
@@ -384,7 +447,7 @@ function dmResult() {
         s.crystals ? h("div", { class: "small" }, t("dmCrystalStats", s.crystals.perUse, fmt(s.crystals.broken, 1), s.crystals.alive)) : null,
         (s.gearStates || []).length ? h("div", { class: "small" }, t("dmGearStates", s.gearStates.map((k) => t("dmSt_" + k)).join(", "))) : null,
         s.critShare !== undefined ? h("div", { class: "small" }, t("dmCritShare", Math.round(s.critShare * 100), t("dmCharge_" + s.critCharge))) : null,
-        s.cycle ? h("div", { class: "small" }, t("dmCycle", s.cycle.refill, fmt(s.cycle.gain, 1), fmt(s.cycle.burst), fmt(s.cycle.time, 2))) : null)))),
+        s.cycle ? h("div", { class: "small" }, t("dmCycle", s.cycle.refill, fmt(s.cycle.gain, 1), fmt(s.cycle.burst), fmt(s.cycle.time, 2))) : null)), true)),
     // what happened "recently", decided by the layout (on: ticked for PoB, off: not)
     r.recent ? h("div", { class: "small" }, h("b", {}, t("dmRecent")), " ",
       Object.entries(r.recent).map(([k, v]) => h("span", { class: "chip small" + (v ? " ok" : "") }, (v ? "✓ " : "✗ ") + t("dmRecent_" + k)))) : null,

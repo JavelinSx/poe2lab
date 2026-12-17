@@ -615,7 +615,7 @@ function atlasPage(data) {
   const firstTiles = h("div", { class: "ws-tiles at-first" }, route.groups.map((g) => {
     const members = g.nodes.map((id) => nodes.get(id));
     const steps = g.nodes.map((id) => stepOf.get(id)).filter(Boolean);
-    const last = steps.length ? Math.max(...steps.map((s) => s.points)) : null;
+    const last = steps.length ? (g.any ? Math.min : Math.max)(...steps.map((s) => s.points)) : null;
     // when the group opens: the earliest of its nodes when one is enough, else each stage its nodes need
     const stages = [...new Set(members.map((n) => n.req))].map((id) => atStage(data, id)).sort((a, b) => a.index - b.index);
     const shownStages = g.any ? stages.slice(0, 1) : stages;
@@ -660,8 +660,7 @@ function atlasPage(data) {
     const st = atStage(data, s.id);
     return h("button", { class: "ws-tile at-st", style: `--st:${AT_STAGE_COLOR[st.index] || "#999"}`, onclick: () => show(ids) },
       h("span", { class: "ws-ic at-st-ic" }, String(st.index + 1)),
-      h("div", {}, h("b", {}, st.label), h("span", {}, t("atStageS_" + (s.id || "start")) !== "atStageS_" + (s.id || "start")
-        ? t("atStageS_" + (s.id || "start")) : (s.text[LANG] || s.text.en || "")), h("span", { class: "chip tag" }, t("atNodes", ids.length))));
+      h("div", {}, h("b", {}, st.label), h("span", {}, s.id ? [s.text[LANG] || s.text.en].filter(text => text && text !== st.label).join("") : t("atStageS_start")), h("span", { class: "chip tag" }, t("atNodes", ids.length))));
   }).filter(Boolean));
   const usefulTiles = h("div", { class: "ws-tiles at-useful" }, (route.useful || []).map((g) =>
     h("button", { class: "ws-tile at-st", onclick: () => show(g.nodes) }, h("span", { class: "ws-ic" }, I(AT_GROUP_IC[g.id] || "star")),

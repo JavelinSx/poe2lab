@@ -194,7 +194,7 @@ const CT_DRAW = {
   },
   skills: (d) => [ctSkillGraph(d), h("div", { class: "card stack" }, h("b", {}, "🔗 ", t("skLinks")), h("div", { class: "hint" }, t("ctLinksHint")),
     auEditor(auBlock("sk:links").text || "", (v) => auSave("sk:links", { text: v }), t("ctLinksPh"))), ...d.skills.map((g) => {
-    const name = g.actives.map((x) => trName(x)).join(" + ");
+    const name = visibleSkills(g).map(trName).join(" + ");
     const gems = g.gems.map((x) => h("span", { class: "ct-gem" + (x.support ? " sup" : "") + (x.enabled ? "" : " off") },
       ctEl(x.id, [icon(x.name), h("span", {}, trName(x.name))], { title: trName(x.name), card: () => gemTipCard(x.name, null, false) }),
       h("span", { class: "muted small" }, t("ctGemLv", x.level, x.quality))));
@@ -720,7 +720,7 @@ async function ctHints(section, d) {
   } else if (section === "skills") {
     for (const x of (await DATA.skills("supports")).skills) {
       const g = d.skills.find((y) => y.index === x.group);
-      if (g && x.better.length) add(g.id, g.actives.map((a) => trName(a)).join(" + "), t("ctHintSupport", trName(x.weakest), x.better.slice(0, 2).map((b) => trName(b.name)).join(", ")));
+      if (g && x.better.length) add(g.id, visibleSkills(g).map(trName).join(" + "), t("ctHintSupport", trName(x.weakest), x.better.slice(0, 2).map((b) => trName(b.name)).join(", ")));
     }
   } else if (section === "gear" || section === "flasks") {
     for (const sl of (await DATA.gear()).slots) {
@@ -790,7 +790,7 @@ function ctElements() {
     if (!d) continue;
     const tag = stage === "min" ? ` (${t("ctStage_min")})` : "";
     for (const g of d.skills) {
-      out.set(g.id, g.actives.map((a) => trName(a)).join(" + "));
+      out.set(g.id, visibleSkills(g).map(trName).join(" + "));
       for (const x of g.gems) out.set(x.id, trName(x.name));
     }
     for (const r of [...d.gear, ...d.flasks]) out.set(r.id, `${slotName(r.slot)} · ${itemTitle(r.item)}${tag}`);

@@ -7,6 +7,7 @@ more 20% weighs less the more there are), its crit chance and bonus, its speed.
 For the Overview: short, every number PoB's."""
 import re
 
+from .. import keywords
 from .gradients import Gradient
 from .stats import mod_line
 
@@ -137,7 +138,7 @@ def _weapon(engine, out: dict) -> dict | None:
 
 def scaling(engine, out: dict, grads: list[Gradient], types: set[str]) -> dict:
     """The Overview's card: the build's kind, element, weapon, its numbers now and the kinds of mods by what one of
-    each adds (the best stat of each kind; the increases already there read from the increase's own gain)."""
+    each adds (each relevant stat; the increases already there read from the increase's own gain)."""
     by_key = {g.stat.key: g for g in grads}
     kind = kind_of(out, types)
     rows = []
@@ -145,19 +146,25 @@ def scaling(engine, out: dict, grads: list[Gradient], types: set[str]) -> dict:
         cands = [by_key[k] for k in keys if k in by_key]
         if name == "added" and kind != "attack":
             continue
-        best = max(cands, key=lambda g: g.one["dps"], default=None)
-        if not best or best.one["dps"] < MIN_GAIN:
-            continue
-        row = {"group": name, "mod": mod_line(best.stat), "gain": round(best.one["dps"], 1),
-               "second": round(best.two["dps"] - best.one["dps"], 1)}
-        if name in ("increased", "speed"):
-            implied = best.stat.unit / best.one["dps"] * 100 - 100
-            if 0 <= implied <= MAX_IMPLIED:
-                row["already"] = round(implied / 10) * 10
-        rows.append(row)
+        for candidate in cands:
+            gain = candidate.one["dps"]
+            if gain < MIN_GAIN:
+                continue
+            row = {"group": name, "mod": mod_line(candidate.stat), "gain": round(gain, 1),
+                   "second": round(candidate.two["dps"] - gain, 1)}
+            if name in ("increased", "speed"):
+                implied = candidate.stat.unit / gain * 100 - 100
+                if 0 <= implied <= MAX_IMPLIED:
+                    row["already"] = round(implied / 10) * 10
+            rows.append(row)
     rows.sort(key=lambda r: -r["gain"])
     crit = _num(out, "CritChance")
-    return {"kind": kind, "element": element_of(out),
+    tags = ["Attack", "Spell", "Minion", "Melee", "Strike", "Slam", "Projectile", "Area", "Grenade",
+            "CrossbowSkill", "Chains", "Totem", "Trap", "Warcry", "Channel", *ELEMENTS]
+    aliases = {"CrossbowSkill": "Ammunition", "Chains": "Chain", "Channel": "Channelling"}
+    keys = list(dict.fromkeys(aliases.get(tag, tag) for tag in tags if tag in types))
+    terms = keywords.entries(keys)
+    return {"kind": kind, "element": element_of(out), "tags": keys, "terms": terms,
             "weapon": _weapon(engine, out) if kind == "attack" else None,
             "now": {"critChance": round(crit, 1), "critBonus": round((_num(out, "CritMultiplier") - 1) * 100) if crit else None,
                     "speed": round(_num(out, "Speed"), 2), "hit": round(_num(out, "AverageHit") or max(

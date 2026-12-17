@@ -692,6 +692,8 @@ const I18N = {
     esRecoveryNote: "энергощит: перезарядка с учётом задержки, реген, похищение",
     dpsMinions: "DPS армии миньонов", minionsNote: (n, per) => `${n} активных × ${per} на одного`,
     lifeAndEs: "Здоровье + энергощит", lifeEsNote: "здоровье + энергетический щит",
+    dmSummon: "призыв", dmExclude: "Убрать из расчёта", dmRestore: "Вернуть в расчёт", tvSingleOn: "Если взять только этот узел", tvSingleOff: "Если снять только этот узел",
+    srTitle: "Роли умений", srPool: "Без роли", srAtk: "Атака", srDef: "Защита", srBuff: "Бафы", srHelp: "Перетащите умение или выберите его и нажмите на нужную колонку.",
     dmNoHit: "Без прямого урона", dmUnknownDamage: "Тип урона не определён",
     dmgFull_Physical: "Физический", dmgFull_Fire: "Огонь", dmgFull_Cold: "Холод", dmgFull_Lightning: "Молния", dmgFull_Chaos: "Хаос",
     hitsNote: "Больше процент — опаснее. Под процентом — сколько таких ударов подряд ты выдержишь до смерти. 100% и выше — удар убивает сразу с полного здоровья. Боссы бьют в разы сильнее обычных монстров. Наведи на число — увидишь самый сильный удар, который ты переживаешь.",
@@ -1165,13 +1167,14 @@ const I18N = {
     dmGraph: "Из канваса конструктора:", dmGraphRow: (k, a, b) => (a ? `${a} → ${b}: ${k}` : `${b}: ${k}`),
     scTitle: "Как растёт урон", scKind_attack: "атаки", scKind_spell: "чары", scKind_minion: "приспешники", scKind_dot: "урон со временем",
     scEl_physical: "физический", scEl_fire: "огонь", scEl_cold: "холод", scEl_lightning: "молния", scEl_chaos: "хаос", scEl_ignite: "поджог", scEl_bleed: "кровотечение", scEl_poison: "отравление",
-    scChain_attack: "Удар = урон оружия (его «Добавляет X–Y» и % к физ. урону — только на оружии) + добавленный урон с других вещей → × сумма всех «увеличений» → × «больше» от поддержек → × скорость атаки → × крит. Чем больше база оружия, тем сильнее растёт всё остальное.",
-    scChain_spell: "Чары = база камня (растёт с его уровнем: +1 к уровню — самый сильный мод) → × сумма всех «увеличений» → × «больше» от поддержек → × скорость сотворения → × крит. Урон оружия чарам не важен.",
-    scChain_minion: "Приспешники = уровень их камня (база урона и жизни) → × «урон приспешников» → × скорость приспешников; твой урон, крит и скорость им не передаются.",
-    scChain_dot: "Урон со временем = сила удара, который его наложил (поджог — от урона огнём удара, кровотечение — от физ.) → × увеличения урона со временем и самого состояния → × длительность. Скорость нужна, чтобы чаще обновлять.",
+    scArea: "Урон по области", scAreaDesc: "Эффект поражает цели в пределах области. Увеличение области действия меняет её размер. Урон по области усиливает соответствующую часть умения.",
+    pk_damagePath: "Прирост DPS", scPathTitle: "Куда вложить очки для роста DPS", scPathSub: n => `Пути до ${n} очков с лучшим приростом DPS за очко. Каждый вариант рассчитан отдельно от текущего дерева.`,
+    scPathGain: (a,b) => `${a} DPS за путь · ${b} за очко`, scOwn: n => `Из них за сам узел ${n} к исходному DPS`,
+    scMatch: (m,n) => `Для сравнения, «${m}» даёт ${n} DPS`,
+    scSteps: "Подробный расчёт попадания", scRank: "Что сильнее повышает DPS", scNone: "Среди проверенных свойств нет прибавки от 0,3%.",
+    scModsSub: "Прирост DPS от каждого свойства по отдельности, от большего к меньшему. PoB сравнивает указанные значения на текущем билде. Показаны прибавки от 0,3%.",
     scCrit: (c, b) => `крит ${c}%` + (b ? ` (бонус +${b}%)` : ""), scNoCrit: "без крита", scSpeed: (v) => `${v} удара в секунду`, scHit: (v) => `удар ≈ ${v}`,
     scWeaponLines: "урон на оружии:", scShield: "Урон этого скилла идёт от щита (его брони), а не от оружия.",
-    scModsSub: "Сколько урона даёт один типичный мод каждого вида (PoB, по главному скиллу):",
     scGroup_levels: "Уровень камней", scGroup_added: "Добавленный урон «от–до»", scGroup_increased: "Увеличение урона", scGroup_extra: "Урон как дополнительный",
     scGroup_speed: "Скорость", scGroup_critChance: "Шанс крита", scGroup_critBonus: "Бонус крит. урона", scGroup_charges: "Заряды и ярость", scGroup_area: "Область",
     scAlready: (v) => `у билда уже ≈+${v}% увеличений — каждое следующее даёт меньше`, scAlreadySpeed: (v) => `скорость уже увеличена ≈ на ${v}%`,
@@ -1418,10 +1421,10 @@ const I18N = {
       "Для второй нужно некестовое Ядро истока: Колыбель истока (Залы матриарха) + Искра истока (Залы патриарха), собрать в машине истока под Башней истока. Или купить готовое.",
       "Подготовьтесь: сопротивления в капе и урон по одной цели — иначе ядро сгорит впустую."],
     atFirstTitle: "Что брать первым", atFirstSub: (n) => `Всё важное — за ${n} ${ruPlural(n, "очко", "очка", "очков")}. Маршрут посчитан по древу вашей игры: ближайший важный узел — первым.`,
-    atG_fracturing: "Раскалывающие сферы", atW_fracturing: "Без этого узла раскалывающих сфер не будет нигде: их роняют только очищенные монстры.",
-    atG_exceptional: "Исключительные вещи", atW_exceptional: "Свой узел на каждый тип: доспехи, обувь, перчатки, шлемы, оружие со щитами и фокусами. Без узла этот тип не бывает исключительным.",
+    atG_fracturing: "Раскалывающие сферы", atW_fracturing: "Из очищенных монстров могут выпадать раскалывающие сферы.",
+    atG_exceptional: "Исключительные вещи", atW_exceptional: "Найденное оружие и доспехи могут оказаться исключительными.",
     atG_tablets: "Редкие плитки", atW_tablets: "Плитки предтеч можно делать редкими (+1 к числу свойств) — больше добычи с карт. Хватит одного из двух узлов.",
-    atG_lineage: "Династические камни", atW_lineage: "Четыре «Воспоминания» по 15%: шанс, что босс аномальной карты уронит ещё один династический камень поддержки.",
+    atG_lineage: "Династические камни", atW_lineage: "У боссов карт аномалий есть 15% шанс выронить дополнительный династический камень поддержки из другой аномалии.",
     atPtsOne: (n) => `${n} оч. от старта`, atPtsAll: (n) => `все — к ${n}-му очку`,
     atShowOnTree: "показать на древе", atNodes: (n) => `${n} ${ruPlural(n, "узел", "узла", "узлов")}`,
     atTreeTitle: "Древо", atTreeSub: "Колесо мыши — приблизить, перетаскивание — двигать, наведение или нажатие — описание узла. Цифры — шаги маршрута.",
@@ -1517,7 +1520,7 @@ const I18N = {
     lrByAuthor: "план автора", lrProgramPlan: "показать план программы", lrAuthorPlan: "план автора",
     lrProgramHint: "свой вариант программа строит по нескольким вопросам — если хочешь сравнить", lrSec_gems: "камни", lrSec_growth: "развитие", lrSec_rewards: "награды",
     lrUntil: "До перехода качайся:", lrFrom: (l) => `с ${l}`, lrFromLevel: (l) => `с ${l} ур.`,
-    lrStage_act1: "1 акт", lrStage_act2: "2 акт", lrStage_act3: "3 акт", lrStage_act4: "4 акт", lrStage_interlude: "Интерлюдии", lrStage_maps: "Карты",
+    lrStage_act1: "1 акт", lrStage_act2: "2 акт", lrStage_act3: "3 акт", lrStage_act4: "4 акт", lrStage_act5: "5 акт", lrStage_act6: "6 акт", lrStage_interlude: "Интерлюдии", lrStage_maps: "Карты",
     lrRange: (a, b) => `${a}–${b} ур.`, lrRangeOpen: (a) => `${a}+ ур.`, lrHere: "ты здесь",
     lrGemsHint: "камни, на которых держится билд: бери про запас", lrSupportTier: (t) => `поддержки тира ${t}`,
     lrTree: (n, first) => `дерево билда: ${n} значимых, первая — «${first}»`, lrTreeTip: "Значимые пассивки билда в порядке пути от старта (~ сколько очков к ней потрачено)",
@@ -1542,6 +1545,7 @@ const I18N = {
     lrWeapon_quarterstaff: "Посох", lrWeapon_mace: "Булава", lrWeapon_bow: "Лук", lrWeapon_crossbow: "Арбалет", lrWeapon_spear: "Копьё",
     lrWeapon_talisman: "Талисман", lrWeapon_spell: "Чары", lrWeapon_minion: "Приспешники",
     lrEl_fire: "огонь", lrEl_cold: "холод", lrEl_lightning: "молния", lrEl_chaos: "хаос", lrEl_physical: "физический",
+    qSpiritCheck: "При импорте PoB мог пропустить бонусы к духу. Отметьте только полученные награды.",
     qTitle: "🎁 Награды квестов", qSub: "Что дают постоянные бонусы кампании и какой вариант выбрать — посчитано PoB на этом билде. Нажми вариант, который взял: он учтётся во всех цифрах.",
     qLoading: "Считаю награды…", qSumOpen: (n) => `не отмечено выборов: ${n}`, qSumDone: "всё отмечено ✓",
     qNotChosen: "не отмечено", qBest: "лучше", qTaken: "взял", qPickHint: "нажми — «взял это»; ещё раз — снять",
@@ -2315,6 +2319,8 @@ const I18N = {
     esRecoveryNote: "energy shield: recharge discounted by its delay, regen, leech",
     dpsMinions: "Minion army DPS", minionsNote: (n, per) => `${n} active × ${per} each`,
     lifeAndEs: "Life + energy shield", lifeEsNote: "life + energy shield",
+    dmSummon: "summon", dmExclude: "Remove from simulation", dmRestore: "Restore skills", tvSingleOn: "Allocate this node alone", tvSingleOff: "Remove this node alone",
+    srTitle: "Skill roles", srPool: "Unassigned", srAtk: "Attack", srDef: "Defence", srBuff: "Buffs", srHelp: "Drag a skill or select it and click its destination.",
     dmNoHit: "No direct damage", dmUnknownDamage: "Unknown damage type",
     dmgFull_Physical: "Physical", dmgFull_Fire: "Fire", dmgFull_Cold: "Cold", dmgFull_Lightning: "Lightning", dmgFull_Chaos: "Chaos",
     hitsNote: "Higher is more dangerous. Under the percentage: how many such hits in a row kill you. 100% and above kills from full life in one hit. Bosses hit many times harder than ordinary monsters. Hover a number for the largest hit you survive.",
@@ -2788,13 +2794,14 @@ const I18N = {
     dmGraph: "From the constructor's canvas:", dmGraphRow: (k, a, b) => (a ? `${a} → ${b}: ${k}` : `${b}: ${k}`),
     scTitle: "How the damage grows", scKind_attack: "attacks", scKind_spell: "spells", scKind_minion: "minions", scKind_dot: "damage over time",
     scEl_physical: "physical", scEl_fire: "fire", scEl_cold: "cold", scEl_lightning: "lightning", scEl_chaos: "chaos", scEl_ignite: "ignite", scEl_bleed: "bleeding", scEl_poison: "poison",
-    scChain_attack: "A hit = the weapon's damage (its “Adds X to Y” and % physical damage — only on the weapon) + added damage from other gear → × the sum of all “increased” → × “more” from supports → × attack speed → × crit. The bigger the weapon's base, the more everything else grows.",
-    scChain_spell: "A spell = the gem's base (grows with its level: +1 level is the strongest mod) → × the sum of all “increased” → × “more” from supports → × cast speed → × crit. Weapon damage does not matter to spells.",
-    scChain_minion: "Minions = their gem's level (base damage and life) → × minion damage → × minion speed; your own damage, crit and speed do not pass to them.",
-    scChain_dot: "Damage over time = the hit that applied it (ignite from the hit's fire, bleeding from its physical) → × increases to damage over time and the ailment → × duration. Speed reapplies it more often.",
+    scArea: "Area damage", scAreaDesc: "An area effect can hit targets within its bounds. Area of effect changes its size. Area damage scales the relevant part of the skill.",
+    pk_damagePath: "DPS gain", scPathTitle: "Where to spend points for DPS", scPathSub: n => `Best DPS gains per point within ${n} points. Each route starts from your current tree.`,
+    scPathGain: (a,b) => `${a} DPS for the path · ${b} per point`, scOwn: n => `Final node contribution · ${n} of starting DPS`,
+    scMatch: (m,n) => `For comparison, “${m}” gives ${n} DPS`,
+    scSteps: "Hit calculation", scRank: "DPS gains, highest first", scNone: "No measured modifier adds at least 0.3%.",
+    scModsSub: "PoB applies each modifier separately at the amount shown. Gains of at least 0.3% are listed for this build.",
     scCrit: (c, b) => `crit ${c}%` + (b ? ` (bonus +${b}%)` : ""), scNoCrit: "no crit", scSpeed: (v) => `${v} uses a second`, scHit: (v) => `hit ≈ ${v}`,
     scWeaponLines: "damage on the weapon:", scShield: "This skill's damage comes from the shield (its armour), not a weapon.",
-    scModsSub: "How much damage one typical mod of each kind adds (PoB, main skill):",
     scGroup_levels: "Gem levels", scGroup_added: "Added damage “X to Y”", scGroup_increased: "Increased damage", scGroup_extra: "Damage as extra",
     scGroup_speed: "Speed", scGroup_critChance: "Crit chance", scGroup_critBonus: "Crit damage bonus", scGroup_charges: "Charges and rage", scGroup_area: "Area",
     scAlready: (v) => `the build already has ≈+${v}% increases — each next one adds less`, scAlreadySpeed: (v) => `speed already increased by ≈${v}%`,
@@ -3016,10 +3023,10 @@ const I18N = {
       "The second needs a non-quest Origin Core: an Origin Cradle (Matriarch Halls) and an Origin Spark (Patriarch Halls), joined in the Origin machine under the Origin Tower. Or buy one.",
       "Be ready: capped resistances and single-target damage, or the core is wasted."],
     atFirstTitle: "What to take first", atFirstSub: (n) => `All the key nodes for ${n} points. The route follows your game's tree: the closest key node first.`,
-    atG_fracturing: "Fracturing Orbs", atW_fracturing: "Without this node there are no Fracturing Orbs anywhere: only cleansed monsters drop them.",
-    atG_exceptional: "Exceptional items", atW_exceptional: "One node per item type: body armour, boots, gloves, helmets, weapons with shields and foci. Without it that type is never Exceptional.",
+    atG_fracturing: "Fracturing Orbs", atW_fracturing: "Cleansed monsters can drop Fracturing Orbs.",
+    atG_exceptional: "Exceptional items", atW_exceptional: "Weapons and armour you find can be Exceptional.",
     atG_tablets: "Rare tablets", atW_tablets: "Precursor Tablets can be made Rare (+1 modifier) — more loot from maps. One of the two nodes is enough.",
-    atG_lineage: "Lineage supports", atW_lineage: "Four “Memories” of 15%: a chance for an anomaly map's boss to drop another Lineage Support.",
+    atG_lineage: "Lineage supports", atW_lineage: "Anomaly map bosses have a 15% chance to drop an extra Lineage Support from a different Anomaly map.",
     atPtsOne: (n) => `${n} points from the start`, atPtsAll: (n) => `all by point ${n}`,
     atShowOnTree: "show on the tree", atNodes: (n) => `${n} node${n === 1 ? "" : "s"}`,
     atTreeTitle: "The tree", atTreeSub: "Wheel to zoom, drag to move, hover or tap a node to read it. Numbers are the route's steps.",
@@ -3115,7 +3122,7 @@ const I18N = {
     lrByAuthor: "the author's plan", lrProgramPlan: "show the program's plan", lrAuthorPlan: "the author's plan",
     lrProgramHint: "the program makes its own from a few questions — to compare", lrSec_gems: "gems", lrSec_growth: "growth", lrSec_rewards: "rewards",
     lrUntil: "Until the switch level with:", lrFrom: (l) => `from ${l}`, lrFromLevel: (l) => `from level ${l}`,
-    lrStage_act1: "Act 1", lrStage_act2: "Act 2", lrStage_act3: "Act 3", lrStage_act4: "Act 4", lrStage_interlude: "Interludes", lrStage_maps: "Maps",
+    lrStage_act1: "Act 1", lrStage_act2: "Act 2", lrStage_act3: "Act 3", lrStage_act4: "Act 4", lrStage_act5: "Act 5", lrStage_act6: "Act 6", lrStage_interlude: "Interludes", lrStage_maps: "Maps",
     lrRange: (a, b) => `levels ${a}–${b}`, lrRangeOpen: (a) => `level ${a}+`, lrHere: "you are here",
     lrGemsHint: "gems the build stands on: take them in advance", lrSupportTier: (t) => `tier ${t} supports`,
     lrTree: (n, first) => `the build's tree: ${n} notables, first “${first}”`, lrTreeTip: "The build's notables in the order of the path from the start (~ points spent by then)",
@@ -3140,6 +3147,7 @@ const I18N = {
     lrWeapon_quarterstaff: "Quarterstaff", lrWeapon_mace: "Mace", lrWeapon_bow: "Bow", lrWeapon_crossbow: "Crossbow", lrWeapon_spear: "Spear",
     lrWeapon_talisman: "Talisman", lrWeapon_spell: "Spells", lrWeapon_minion: "Minions",
     lrEl_fire: "fire", lrEl_cold: "cold", lrEl_lightning: "lightning", lrEl_chaos: "chaos", lrEl_physical: "physical",
+    qSpiritCheck: "PoB may have missed Spirit bonuses during import. Select only rewards you have collected.",
     qTitle: "🎁 Quest rewards", qSub: "What the campaign's permanent bonuses give and which option to take — priced by PoB on this build. Press the option you took: every number counts it.",
     qLoading: "Pricing the rewards…", qSumOpen: (n) => `${n} choices not marked`, qSumDone: "all marked ✓",
     qNotChosen: "not marked", qBest: "better", qTaken: "taken", qPickHint: "press — “I took this”; again — unmark",
@@ -3370,7 +3378,14 @@ function trLines(lines) {
   return out;
 }
 
+// Keep PoB identifiers in saved graphs. Present the shot instead of its reload action.
+function skillLabel(name) {
+  return typeof name === "string" && name.startsWith("Load ") ? name.slice(5) : name;
+}
 function trName(name) {
+  name = skillLabel(name);
+  if (name === "Living Bolt (Attack)") return LANG === "en" ? "Living Lightning · attack" : "Живая молния · атака";
+  if (name === "Living Bolt (Spell)") return LANG === "en" ? "Living Lightning · spell" : "Живая молния · чары";
   if (LANG === "en" || !name) return name;
   const bare = name.trim();  // some of PoB's node names end in a space
   return GAME.names[name] || GAME.names[bare] || CLASS_RU[bare] || name;
@@ -3485,8 +3500,8 @@ const FREE_RU = [
 let LANG = "ru";
 try { LANG = localStorage.getItem("poe2lab.lang") || "ru"; } catch (_) { /* storage blocked */ }
 
-const STAGE_RU = { act1: "акт 1", act2: "акт 2", act3: "акт 3", act4: "акт 4", interlude: "интерлюдии", maps: "карты" };
-const STAGE_EN = { act1: "act 1", act2: "act 2", act3: "act 3", act4: "act 4", interlude: "interludes", maps: "maps" };
+const STAGE_RU = { act1: "акт 1", act2: "акт 2", act3: "акт 3", act4: "акт 4", act5: "акт 5", act6: "акт 6", interlude: "интерлюдии", maps: "карты" };
+const STAGE_EN = { act1: "act 1", act2: "act 2", act3: "act 3", act4: "act 4", act5: "act 5", act6: "act 6", interlude: "interludes", maps: "maps" };
 
 function t(key, ...args) {
   const v = (I18N[LANG] && I18N[LANG][key]) ?? I18N.ru[key] ?? key;

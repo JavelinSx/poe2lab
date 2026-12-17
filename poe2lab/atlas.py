@@ -25,7 +25,7 @@ TABLES = ["passiveskilltrees", "stats", "atlaspassiveskillsubtrees", "clientstri
 # the atlas masters (Doryani, Hilda, Jado) and their keystones, in English and the player's language
 MASTER_TABLES = ["atlasclasspassives", "atlasclasspassiveclasses"]
 CACHE = GAME_CACHE / "atlas.json"
-VERSION = 4  # bumped when what is built from the game files changes
+VERSION = 5  # bumped when what is built from the game files changes
 # orbits of a group: radius and how many places on it (PoB's tree constants for PoE2, the atlas uses the same)
 RADII = [0, 82, 162, 335, 493, 662, 846, 251, 1080, 1322]
 PER_ORBIT = [1, 12, 24, 24, 72, 72, 72, 24, 72, 144]
@@ -38,7 +38,7 @@ KEY_GROUPS = [
     ("fracturing", r"^map_cleansed_monster_can_drop_fracturing_orb$"),
     ("exceptional", r"^map_\w+_can_be_exceptional$"),
     ("tablets", r"^dummy_display_tablets_can_be_rare"),
-    ("lineage", r"_anomaly_%_chance_extra_deadly_boss_lineage$"),
+    ("lineage", r"(_anomaly_%_chance_extra_deadly_boss_lineage|_deadly_boss_%_chance_extra_other_deadly_boss_lineage)$"),
 ]
 # groups where one node is enough (the others give the same); in the rest every node counts
 ANY_ONE = {"tablets"}
@@ -62,7 +62,7 @@ def _extract(game: Path):
     if not BUN.is_file():
         raise GameDataError(f"нет {BUN.relative_to(gamedata.ROOT)}")
     patterns = [rf"^{re.escape(GRAPH)}$", rf"^{re.escape(CSD)}$", rf"^data/balance/({'|'.join(TABLES)})\.datc64$",
-                rf"^data/balance/(russian/)?(passiveskills|{'|'.join(MASTER_TABLES)})\.datc64$"]
+                rf"^data/balance/(russian/)?(passiveskills|clientstrings|{'|'.join(MASTER_TABLES)})\.datc64$"]
     RAW.mkdir(parents=True, exist_ok=True)
     res = subprocess.run([str(BUN), "extract-files", "--regex", str(game), str(RAW), *patterns],
                          capture_output=True, text=True)
@@ -187,7 +187,8 @@ def build(game: Path | None = None, lang: str = "ru") -> dict:
     stat_ids = [r["Id"] for r in read_table(balance / "stats.datc64", ["Id"])]
     subtrees = [r["Id"] for r in read_table(balance / "atlaspassiveskillsubtrees.datc64", ["Id"])]
     strings = read_table(balance / "clientstrings.datc64", ["Id", "Text"])
-    local_strings = read_table(balance / gamedata.LANG_NAMES[lang].lower() / "clientstrings.datc64", ["Text"])
+    local_file = balance / gamedata.LANG_NAMES[lang].lower() / "clientstrings.datc64"
+    local_strings = {r["Id"]: r["Text"] for r in read_table(local_file, ["Id", "Text"])} if local_file.is_file() else {}
     requirements = {}  # requirement id -> its text in both languages
     descs = gamedata.parse_csd((RAW / CSD).read_bytes().decode("utf-16-le").lstrip("\ufeff"), lang)
     by_id = {r["PassiveSkillNodeId"]: (i, r) for i, r in enumerate(rows)}
@@ -201,7 +202,8 @@ def build(game: Path | None = None, lang: str = "ru") -> dict:
             a = _angle(p["orbit"], p["index"])
             req = r["Requirement"]
             if req is not None and req < len(strings):
-                requirements[strings[req]["Id"]] = {"en": strings[req]["Text"], lang: local_strings[req]["Text"]}
+                key, text = strings[req]["Id"], strings[req]["Text"]
+                requirements[key] = {"en": text, lang: local_strings.get(key) or text}
             nodes[p["id"]] = {
                 "id": p["id"], "x": round(group["x"] + math.sin(a) * RADII[p["orbit"]], 1),
                 "y": round(group["y"] - math.cos(a) * RADII[p["orbit"]], 1),
@@ -314,7 +316,11 @@ def route(tree: dict) -> dict:
     if root is None:
         return {"root": None, "groups": groups, "useful": useful, "steps": []}
     taken, steps, spent = {root}, [], 0
+    # A passive can unlock rare tablets and also be the only source of another reward.
     wanted = {i: g["id"] for g in groups for i in g["nodes"]}
+    for g in groups:
+        if not g["any"]:
+            wanted.update(dict.fromkeys(g["nodes"], g["id"]))
     while wanted.keys() - taken:
         prev, queue, found = {i: None for i in taken}, deque(taken), None
         while queue and found is None:
@@ -336,9 +342,11 @@ def route(tree: dict) -> dict:
         taken.update(path)
         spent += len(path)
         steps.append({"node": found, "group": wanted[found], "path": path, "points": spent})
-        if wanted[found] in ANY_ONE:  # one node of such a group is enough: the others are no longer targets
-            for i in [i for i, g in wanted.items() if g == wanted[found] and i != found]:
-                del wanted[i]
+        for group in groups:
+            if group["any"] and taken.intersection(group["nodes"]):
+                for i in group["nodes"]:
+                    if wanted.get(i) == group["id"]:
+                        wanted.pop(i)
     return {"root": root, "groups": groups, "useful": useful, "steps": steps}
 
 

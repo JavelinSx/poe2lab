@@ -52,7 +52,8 @@ def test_the_enemy_follows_the_characters_stage():
     from poe2lab.analysis.threats import MapProfile
     assert (MapProfile.for_level(7).enemy_level, MapProfile.for_level(7).resist_penalty) == (7, 0)
     assert MapProfile.for_level(40).stage == "act3" and MapProfile.for_level(40).resist_penalty == -20
-    assert MapProfile.for_level(60).stage == "interlude"
+    assert MapProfile.for_level(59).stage == "act5"
+    assert MapProfile.for_level(60).stage == "act6"
     for level in (65, 95, None):
         p = MapProfile.for_level(level, rage=10)
         assert (p.enemy_level, p.resist_penalty, p.stage, p.rage) == (79, -60, "maps", 10)

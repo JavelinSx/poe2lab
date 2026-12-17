@@ -28,7 +28,7 @@ from ..analysis.report import score as report_score
 from ..analysis.gradients import metric_changes
 from ..analysis.tree import analyse as analyse_tree
 from ..analysis.tree import ascendancy as tree_ascendancy
-from ..analysis.tree import mechanic_packages
+from ..analysis.tree import Pricing, mechanic_packages
 from ..analysis.tree import optimize as optimize_tree
 from ..analysis.tree import take_package
 from ..analysis import conds, jewels as jewel_effects, leveling, quests as quest_rewards, unmodeled
@@ -1886,6 +1886,28 @@ def tree_graph(build: str | None = None):
         session.require(build)
         edits = len(session.plan["log"]) if session.plan else -1
         return _json(session.cached(("tree-graph", edits), _tree_graph_with_icons))
+
+
+@app.get("/api/tree/impact")
+def tree_impact(node: int, build: str | None = None):
+    """Isolate one passive, without changing the route, spending points or dropping dependent nodes."""
+    with session.lock:
+        session.require(build)
+        edits = len(session.plan["log"]) if session.plan else -1
+        graph = session.cached(("tree-graph", edits), _tree_graph_with_icons)
+        target = next((n for n in graph["nodes"] if n["id"] == node), None)
+        if not target or target["type"] in ("ClassStart", "AscendClassStart"):
+            raise HTTPException(404, "Unknown passive")
+        engine = session.engine
+        pricing = session.cached(("impact-pricing", edits), lambda: Pricing(engine, session.profile))
+        add, remove = ([], [node]) if target.get("alloc") else ([node], [])
+        cfg, _ = pricing.of(add=add, remove=remove)
+        before = session.cached(("impact-base", edits), lambda: engine.what_if(config=pricing.cfg))
+        after = engine.what_if(config=cfg, add_nodes=add, remove_nodes=remove)
+        keys = {"life": "Life", "mana": "Mana", "es": "EnergyShield", "armour": "Armour", "evasion": "Evasion",
+                "Str": "Str", "Dex": "Dex", "Int": "Int", "spiritFree": "SpiritUnreserved"}
+        flat = {key: round(after.get(stat, 0) - before.get(stat, 0)) for key, stat in keys.items()}
+        return _json({"changes": metric_changes(after, before), "flat": {k: v for k, v in flat.items() if v}})
 
 
 def _tree_graph_with_icons() -> dict:
@@ -4221,6 +4243,6 @@ app.mount("/icons", StaticFiles(directory=icons.ICONS, check_dir=False), name="i
 def index():
     # version static URLs by modification time so browsers never run a stale script
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    for name in ("app.js", "ctor.js", "i18n.js", "pob_labels.js", "treeart.js", "ctgraph.js", "dummy.js", "arena.js", "app.css"):
+    for name in ("app.js", "ctor.js", "i18n.js", "pob_labels.js", "treeart.js", "ctgraph.js", "atlas.js", "dummy.js", "arena.js", "app.css"):
         html = html.replace(f"/static/{name}", f"/static/{name}?v={int((STATIC / name).stat().st_mtime)}")
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
