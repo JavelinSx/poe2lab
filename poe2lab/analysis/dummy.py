@@ -394,6 +394,9 @@ return _poe2lab_json(env and env.player.modDB:Sum("BASE", nil, "SurroundedMinimu
                 "returnAfter": beyond["returnAfter"],
                 "sustained": "Sustained" in types and "Projectile" not in types,  # a storm that stands and strikes
                 "travel": bool(types & {"Travel", "Movement"}),
+                "hitParts": {el: _num(o, el + "HitAverage") or sum(
+                    _num(o, hand + el + "HitAverage") for hand in ("MainHand.", "OffHand."))
+                    for el in ("Physical", "Fire", "Cold", "Lightning", "Chaos")},
                 "damageTypes": [
                     el for el, dots in (("Physical", ("BleedDPS",)), ("Fire", ("IgniteDPS", "BurningGroundDPS")),
                                      ("Cold", ()), ("Lightning", ()), ("Chaos", ("PoisonDPS", "CausticGroundDPS")))

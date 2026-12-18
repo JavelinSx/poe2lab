@@ -189,10 +189,24 @@ function dmPlayback(svg,fx,targets,skills,k,r) {
   seek(0);
   svg.classList.remove("replaying"); fx.replaceChildren();
   const avg=n=>bins.slice(0,n).reduce((a,b)=>a+b,0)/n;
-  const hp=h("input",{type:"number",min:1,placeholder:"HP","aria-label":"HP",style:"width:110px",oninput:()=>{
-    const hpValue=+hp.value;
-    duration.textContent=hpValue>0 && r.best ? "≈ "+fmt(hpValue/r.best,2)+" s" : "—";
-  }});
+  const bosses=r.dummies.filter(d=>["boss","pinnacle","uber"].includes(d.kind));
+  const target=h("select",{"aria-label":tr("Цель","Target"),onchange:()=>updateTime()},
+    (bosses.length?bosses:r.dummies).map(d=>h("option",{value:d.id},t("dmKind_"+d.kind)+" #"+d.id+" · "+fmt(d.dps)+" DPS")));
+  function updateTime() {
+    const row=r.dummies.find(d=>String(d.id)===target.value);
+    const value=hp.valueAsNumber;
+    if(!(value>0) || !row){duration.textContent="—";return;}
+    let left=value;
+    if(r.dummies.length===1) for(let i=0;i<bins.length;i++){
+      if(bins[i]>0 && left<=bins[i]) {
+        duration.textContent="≈ "+fmt(i+left/bins[i],2)+" s";
+        return;
+      }
+      left-=bins[i];
+    }
+    duration.textContent=row.dps>0 ? "≈ "+fmt((r.dummies.length===1?bins.length:0)+left/row.dps,2)+" s" : "—";
+  }
+  const hp=h("input",{type:"number",min:1,placeholder:"HP","aria-label":"HP",style:"width:110px",oninput:updateTime});
   const duration=h("b",{},"—");
   return h("div",{class:"dm-replay"},
     h("div",{class:"dm-tools"},h("b",{},tr("Урон по секундам · ","Damage per second · ")+(focus ? dmEffectName(focus) : tr("Все умения","All skills"))),readout,detail),
@@ -215,7 +229,7 @@ function dmPlayback(svg,fx,targets,skills,k,r) {
     frames.length ? h("div",{class:"dm-tools"},[1,3,10].map(n=>h("span",{},n+" s · ",h("b",{},fmt(avg(n))))), "10–20 s · "+fmt(r.total)+" DPS", "≈ 60 s · "+fmt((avg(20)+2*r.total)/3)+" DPS") : null,
     h("div",{class:"small muted"},tr("Первые 10 с — разгон. Эффекты без точного времени попаданий учтены как постоянный вклад","First 10s warm up. Effects without hit timestamps contribute a constant")+" "+fmt(baseline)+" DPS.",
       sampled?tr(" Показана часть эффектов."," Some effects omitted."):""),
-    h("div",{class:"dm-tools"},tr("Убийство при пиковом DPS по одной цели","Kill time at best single-target DPS"),hp,duration));
+    h("div",{class:"dm-tools"},tr("Время убийства","Time to kill"),target,hp,duration, h("span",{class:"muted"},r.dummies.length===1?tr("По шкале, затем по постоянному DPS","Timeline then sustained DPS"):tr("По постоянному DPS цели","Sustained DPS on target"))));
 }
 
 function dmCompare(r,sc,at) {

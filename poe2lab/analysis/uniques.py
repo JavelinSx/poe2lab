@@ -131,9 +131,10 @@ def _worth(engine, config: dict, unique: dict, slots: list[str], base: dict) -> 
     return best
 
 
-def suggest(engine, config: dict, view: dict, max_level: int | None = None) -> dict:
+def suggest(engine, config: dict, view: dict, max_level: int | None = None, worn_counts=None) -> dict:
     """Uniques related to the build's skills, each worn in PoB. `max_level`: only those a character of that level
     can wear (levelling)."""
+    counts = worn_counts or {}
     traits = build_traits(view)
     worn = {it["name"].split(",")[0] for it in view.get("items", [])}
     equipped = engine.equipped_item_details()
@@ -148,11 +149,18 @@ def suggest(engine, config: dict, view: dict, max_level: int | None = None) -> d
         if not slots or (slots == ["Weapon 2"] and u["type"] not in offhand):
             continue
         reasons = relate(u, traits)
-        if reasons:
+        if reasons or counts.get(u["name"], 0):
             related.append((sum(r["weight"] for r in reasons), u, reasons, slots))
+    # Reserve room for mechanic matches even when the ladder has many niche uniques.
     related.sort(key=lambda x: -x[0])
+    candidates = related[:EVALUATE]
+    if counts:
+        common = sorted((x for x in related if counts.get(x[1]["name"])), key=lambda x: -counts[x[1]["name"]])
+        first = common[:EVALUATE // 2]
+        selected = {id(x) for x in first}
+        candidates = (first + [x for x in related if id(x) not in selected])[:EVALUATE]
     out, tried = [], 0
-    for weight, u, reasons, slots in related[:EVALUATE]:
+    for weight, u, reasons, slots in candidates:
         worth = _worth(engine, config, u, slots, base)
         if worth is None:
             continue
@@ -172,7 +180,7 @@ def suggest(engine, config: dict, view: dict, max_level: int | None = None) -> d
                     "plus": plus, "minus": minus, "outsidePob": bool(outside_pob),
                     "terms": kw.find(u["lines"])})
     # related first (a mechanic link outweighs a stat bump), then what PoB says it is worth
-    out.sort(key=lambda s: (-min(s["relevance"], 6), -(s["plus"] - s["minus"])))
+    out.sort(key=lambda s: (-counts.get(s["name"], 0), -min(s["relevance"], 6), -(s["plus"] - s["minus"])))
     terms = {t for s in out[:SHOW] for t in s["terms"]}
     return {"suggestions": out[:SHOW], "maxLevel": max_level, "considered": len(related), "tried": tried,
             "outweighed": tried - len(out),

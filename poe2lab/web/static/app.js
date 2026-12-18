@@ -267,10 +267,12 @@ function wsTile(kind, key, ic, extra = null) {
       extra));
 }
 
-function connectPob() {
+function connectPob(options = {}) {
+  const {target, remembered} = options;
+  let chosen = null;
   const message = h("div", {role:"status", class:"sub"}, t("pcStarting"));
   const body = h("div", {class:"stack"});
-  const modal = h("dialog", {class:"card pc-dialog"}, h("div", {class:"stack"},
+  const modal = h("dialog", {class:"card pc-dialog",role:"dialog"}, h("div", {class:"stack"},
     h("h3",{},t("pcTitle")), message, body,
     h("div",{class:"small muted"},t("pcPrivacy")),
     h("button",{class:"ghost small",onclick:()=>modal.close()},t("cancel"))));
@@ -288,10 +290,13 @@ function connectPob() {
     message.textContent = t("pcStarting");
     try {
       const {job} = await api("/api/pob/connect",{method:"POST"});
-      if (!modal.open) return;
+      if (!modal.open) {
+        api("/api/pob/cancel?job="+job,{method:"POST"}).catch(()=>{});
+        return;
+      }
       activeJob = job;
       document.title = "PoE2Lab "+job.slice(0,10)+" · "+t("pcTitle");
-      const url = "/api/pob/characters?job="+encodeURIComponent(job);
+      const url = "/api/pob/characters?job="+encodeURIComponent(job)+(target ? "&target="+encodeURIComponent(target.name) : "");
       let choice = null, importing = 0;
       while(modal.open) {
         const r = await api(url+(choice===null?"":"&index="+choice),{method:"POST"});
@@ -299,7 +304,19 @@ function connectPob() {
         if(r.stage==="done") {
           activeJob = null;
           window.focus();
-          if(modal.open) { modal.close(); await openBuild(r.name); }
+          if (target) {
+            modal.close();
+            if (state.build === target && r.updated) {
+              const {changes,...build} = r.updated;
+              try {
+                localStorage.setItem("poe2lab.hero:"+build.name,JSON.stringify({
+                  version:build.characterVersion,name:chosen.name,league:chosen.league
+                }));
+              } catch (_) {}
+              showReload(build,changes);
+              toast(t("pobUpdated"),true);
+            }
+          } else if(modal.open) { modal.close(); await openBuild(r.name); }
           else loadBuildList();
           return;
         }
@@ -307,9 +324,17 @@ function connectPob() {
         if(r.stage==="failed" || r.stage==="closed") throw new Error(t("pcFailed"));
         if(r.stage==="choose") {
           window.focus();
+          const matches = remembered ? r.characters.filter(c=>c.name===remembered.name && c.league===remembered.league) : [];
+          if (matches.length===1) {
+            chosen=matches[0];
+            choice=r.characters.indexOf(chosen);
+            importing=Date.now();
+            message.textContent=t("pcImporting")+" · "+chosen.name;
+            continue;
+          }
           message.textContent=t("pcChoose");
           const list=h("div",{class:"pc-list"});
-          const submit=h("button",{class:"primary hidden"},t("pcImport"));
+          const submit=h("button",{class:"primary hidden"},target?.main ? t("chGoUpdate") : t("pcImport"));
           body.replaceChildren(list,submit);
           choice=await new Promise(resolve=>{
             let selected;
@@ -323,6 +348,8 @@ function connectPob() {
             submit.onclick=()=>resolve(selected);
             modal.addEventListener("close",()=>resolve(null),{once:true});
           });
+          if(choice===null) return;
+          chosen=r.characters[choice];
           body.replaceChildren();
           importing = Date.now();
           message.textContent=t("pcImporting");
@@ -945,15 +972,31 @@ function characterDialog() {
   const pobBuild = h("div", { class: "stack hidden" }, h("div", { class: "sub" }, t("chPobBuild")),
     h("div", { class: "row" }, h("button", { class: "primary", onclick: () => { close(); updateViaPob(); } }, t("chPobUpdate"))));
   const picker = pobSourcePicker(b, close);
-  const pasteBox = h("div", { class: "stack" }, picker,
-    h("div", { class: "row" }, h("b", {}, t("pobPaste")), openPob), pobNote, code);
+  let remembered = null;
+  try {
+    const saved = JSON.parse(localStorage.getItem("poe2lab.hero:"+b.name));
+    if (b.characterVersion && !b.pobSource && saved?.version===b.characterVersion) remembered=saved;
+  } catch (_) {}
+  const start = hero => { close(); connectPob({target:b,remembered:hero}); };
+  const sync = h("button",{class:"primary",onclick:()=>start(remembered)},
+    remembered ? t("pcSync")+" · "+remembered.name : t("pcTitle"));
+  const online = h("div",{class:"stack pob-source"},
+    h("div",{class:"row"},sync,remembered ? h("button",{class:"ghost small",onclick:()=>start(null)},t("pcSwitch")) : null),
+    h("div",{class:"small muted"},t(remembered ? "pcSyncHint" : "pcFirstHint")),
+    b.pobSource ? h("div",{class:"small"},t("pobLinked")+" · "+b.pobSource.name+". "+t("pcReplaceFile")) : null);
+  const local = h("details",{},h("summary",{},t("pobLocal")),picker);
+  const manual = h("details",{},h("summary",{},t("pobPaste")),
+    h("div",{class:"stack"}, h("div",{class:"row"},openPob),pobNote,code,h("div",{class:"row"},put)));
+  const pasteBox = h("div", { class: "stack" }, online,local,manual);
   const kindSeg = b.main ? null : h("div", { class: "segmented ch-kind" }, [["main", t("chKindMain")], ["build", t("chKindBuild")]].map(([k, text]) =>
     h("button", { class: k === kind ? "active" : "", onclick: (e) => {
       kind = k;
       kindSeg.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === e.currentTarget));
       const viaPob = kind === "build" && b.kind === "pob";  // a build saved in PoB changes only in PoB
       pobBuild.classList.toggle("hidden", !viaPob);
-      picker.classList.toggle("hidden", kind !== "main");
+      online.classList.toggle("hidden", kind !== "main");
+      local.classList.toggle("hidden", kind !== "main");
+      manual.open = kind === "build";
       pasteBox.classList.toggle("hidden", viaPob);
       put.classList.toggle("hidden", viaPob);
       put.textContent = label();
@@ -971,10 +1014,10 @@ function characterDialog() {
     h("div", { class: "sub" }, b.main ? t("chSubHas", b.name) : t("chSub", b.name)),
     b.main ? h("div", { class: "small" }, "👤 ", t("chNow", `${trName(b.main.ascendancy || b.main.class)} · ${t("level", b.main.level)}`)) : null,
     kindSeg, pasteBox, pobBuild,
-    h("div", { class: "row" }, put, drop, h("button", { class: "ghost", onclick: close }, t("cancel")))));
+    h("div", { class: "row" }, drop, h("button", { class: "ghost", onclick: close }, t("cancel")))));
   document.body.append(back);
   document.addEventListener("keydown", onKey, true);
-  picker.querySelector("button").focus();
+  sync.focus();
 }
 
 // The build's own actions in one menu: bring it up to date (or put the player's character in), write it into the
@@ -1002,6 +1045,10 @@ async function applyReload(code, source = "", automatic = false) {
   const { changes, ...build } = await api("/api/reload?"+buildQuery(), { method: "POST", body: { code, source, automatic } });
   if (state.build !== current) return;
   if (automatic && source && !current.pobSource) build.pobSource = null;
+  showReload(build,changes);
+}
+
+function showReload(build,changes) {
   state.build = build;
   state.chat = [];
   state.changes = { ...changes, build: build.name };
@@ -1188,11 +1235,41 @@ $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button
 // Every card with a heading folds by a click on it: long tabs become a list of headings to open what is needed.
 // What is folded is remembered per tab and heading. Cards drawn later (a crafting panel, a chat) fold too.
 const FOLD_KEY = "poe2lab.folded";
+let quickView=false;
+try {quickView=localStorage.getItem("poe2lab.detail")==="simple";} catch (_) {}
+function detailMode() {
+  document.body.classList.toggle("lab-simple",quickView);
+  for(const button of $("#lab-detail").children){
+    const active=(button.dataset.detail==="simple")===quickView;
+    button.classList.toggle("active",active);
+    button.setAttribute("aria-pressed",String(active));
+  }
+}
+detailMode();
+$("#lab-detail").onclick=e=>{
+  const option=e.target.closest("[data-detail]");
+  if(!option)return;
+  quickView=option.dataset.detail==="simple";
+  try{localStorage.setItem("poe2lab.detail",option.dataset.detail);}catch(_){}
+  detailMode();
+  for(const head of document.querySelectorAll("#view .fold-head")){
+    const card=head.parentElement;
+    setFolded(card,head,initialFold(card,head),false);
+  }
+};
+function compactCard(card) {
+  return quickView && !state.page && !card.closest(".dm,.cg-card,.lab-diagnostics") &&
+    !card.classList.contains("plan") && !card.querySelector(".cg-board") &&
+    !!card.previousElementSibling;
+}
+function initialFold(card,head) {
+  return (card.dataset.foldDefault || compactCard(card)) ? !folded.has("!"+foldKey(head)) : folded.has(foldKey(head));
+}
 let folded = new Set();
 try { folded = new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || "[]")); } catch (_) { /* storage blocked */ }
 const saveFolded = () => { try { localStorage.setItem(FOLD_KEY, JSON.stringify([...folded].slice(-500))); } catch (_) { /* storage blocked */ } };
 // per page: a build tab, or a page of its own (journal, glossary, feedback)
-const foldKey = (head) => `${state.page || state.tab}|${(head.dataset.foldName || head.textContent).trim().slice(0, 80)}`;
+const foldKey = (head) => (quickView && !state.page ? "quick|" : "") + `${state.page || state.tab}|${(head.dataset.foldName || head.textContent).trim().slice(0, 80)}`;
 // a card folded until opened, its heading saying the main thing (a number, the best option) - the tab a list of lines
 function foldedCard(card, name, summary) {
   const head = card && foldable(card);
@@ -1214,7 +1291,7 @@ function setFolded(card, head, on, remember = true) {
   head.setAttribute("aria-expanded", String(!on));
   if (!remember) return;
   // a card folded by default remembers being opened instead
-  const [key, keep] = card.dataset.foldDefault ? ["!" + foldKey(head), !on] : [foldKey(head), on];
+  const [key, keep] = (card.dataset.foldDefault || compactCard(card)) ? ["!" + foldKey(head), !on] : [foldKey(head), on];
   if (keep) folded.add(key); else folded.delete(key);
   saveFolded();
 }
@@ -1232,7 +1309,7 @@ function applyFolding(root) {
       if (e.target.closest("button, a, input, select, textarea, label, .info")) return;  // the heading's own controls
       setFolded(card, head, !card.classList.contains("collapsed"));
     });
-    setFolded(card, head, card.dataset.foldDefault ? !folded.has("!" + foldKey(head)) : folded.has(foldKey(head)), false);
+    setFolded(card, head, initialFold(card,head), false);
   });
 }
 // ---------- long explanations on demand ----------
@@ -1245,10 +1322,20 @@ function explainSubs(root) {
     const head = sub.previousElementSibling;
     const title = head && (head.tagName === "H3" || head.classList.contains("section-title") ? head : head.querySelector(":scope > h3"));
     if (!title || sub.children.length || sub.textContent.length < SUB_LONG) return;
-    sub.remove();  // kept by the mark: a text added to it later still shows
-    const mark = h("span", { class: "info sub-info", role: "note", "aria-label": sub.textContent }, "?");
-    hoverTip(mark, () => h("div", { class: "small sub-tip" }, sub.textContent));
-    mark.addEventListener("click", () => toast(sub.textContent, true));
+    if(sub.dataset.explained) return;
+    sub.dataset.explained="1";
+    sub.classList.add("lab-explanation");
+    const mark = h("button", {type:"button",class:"info sub-info","aria-expanded":"false",
+      "aria-label":sub.textContent,onclick:e=>{
+        e.stopPropagation();
+        hideTip();
+        if(title.closest(".card")?.classList.contains("collapsed")) {
+          const card=title.closest(".card");
+          setFolded(card,card.querySelector(".fold-head"),false);
+        }
+        mark.setAttribute("aria-expanded",String(sub.classList.toggle("pinned")));
+      }}, "?");
+    hoverTip(mark, () => sub.classList.contains("pinned") ? null : h("div", { class: "small sub-tip" }, sub.textContent));
     title.insertBefore(mark, title.querySelector(".fold-sum"));
   });
 }
@@ -1325,6 +1412,9 @@ async function switchTab(tab) {
     // a tab worked out late does not cover a page opened meanwhile (the constructor, the journal...)
     const current = () => switchTab.token === token && !state.page;
     if (current() && content) host.replaceChildren(content);
+    if(current() && !host.querySelector(":scope > .lab-help") && t("tabHint_"+tab)!=="tabHint_"+tab)
+      host.prepend(h("div",{class:"lab-help small"},I("book"),t("tabHint_"+tab),
+        h("button",{class:"ghost small",onclick:renderGlossary},t("glOpen"))));
     if (current()) renderPlanStrip();
   } catch (e) {
     if (switchTab.token === token && !state.page) view.replaceChildren(errorCard(e));
@@ -1428,9 +1518,9 @@ const DATA = {
     const of = (state.build.profileRaw || {}).target && state.levelOf !== "build" ? "target" : "";
     return cached(`skills:leveling${of ? ":target" : ""}`, () => api(`/api/skills?view=leveling${of ? "&of=target" : ""}&${buildQuery()}`));
   },
-  uniques: () => {
+  uniques: (peers=false) => {
     const scope = state.uniqueScope || "level";
-    return cached(`skills:uniques:${scope}`, () => api(`/api/skills?view=uniques&scope=${scope}&${buildQuery()}`));
+    return cached(`skills:uniques:${scope}:${peers}`, () => api(`/api/skills?view=uniques&peers=${peers}&scope=${scope}&${buildQuery()}`));
   },
   unmodeled: () => cached("unmodeled", () => api(`/api/unmodeled?${buildQuery()}`)),
   conditions: () => cached("conditions", () => api(`/api/conditions?${buildQuery()}`)),
@@ -1445,7 +1535,7 @@ function preloadSteps() {
     ["overview", () => report()], ["overview", () => questsData()], ["overview", () => DATA.leveling()],
     ["skills", () => DATA.skills("build")], ["skills", () => DATA.skills("explain")], ["skills", () => DATA.skills("supports")],
     ["skills", () => DATA.skills("roles")], ["skills", () => DATA.skillsLeveling()],
-    ["gear", () => DATA.gear()], ["gear", () => DATA.uniques()],
+    ["gear", () => DATA.gear()],
     ["tree", () => DATA.tree()], ["tree", () => treeGraph()], ["tree", () => ascData()], ["tree", () => DATA.jewels()],
     ["tree", () => DATA.packages()], ["profile", () => DATA.unmodeled()], ["profile", () => DATA.conditions()],
     ["profile", () => questsData()]];
@@ -1734,7 +1824,7 @@ TABS.overview = async (view) => {
   const failed = (r.failed || []).length ? h("div", { class: "action" }, t("ovFailed", r.failed.join(", ")), " ",
     h("button", { class: "ghost small", onclick: () => reportError({ message: t("ovFailed", r.failed.join(", ")) }) }, "📨 ", t("errReport"))) : null;
   // what to do next beside the numbers; the way to the build under them, across the page
-  return h("div", { class: "stack" }, failed, auCard("ov:about", t("auAbout"), t("auAboutPh")), auSecNote("character"),
+  return h("div", { class: "stack" }, failed, labDiagnostics(), auCard("ov:about", t("auAbout"), t("auAboutPh")), auSecNote("character"),
     auSecNote("leveling"), levelingCard(),
     h("div", { class: "ov" }, nextCard(r), h("div", { class: "ov-stats" }, ...kpi,
       foldedCard(hitCard, "hits", worst ? t("hitsSum", t("dmgFull_" + worst[0]), worstShare >= 100 ? t("oneShot") : `${fmt(worstShare)}%`) : null))),
@@ -2175,7 +2265,7 @@ TABS.gear = async (view) => {
 
   draw();
   return h("div", { class: "stack" }, ...[auSecNote("gear"), auSecNote("flasks")].filter(Boolean),
-    budgetSearch(g.slots), h("div", { class: "gear-top" }, h("div", { class: "card" }, dollBox), side), path, uniquesCard(), craftGuide());
+    budgetSearch(g.slots), ninjaGearCard(), h("div", { class: "gear-top" }, h("div", { class: "card" }, dollBox), side), path, uniquesCard(), craftGuide());
 };
 
 // The uniques linked to the build's skills, with their prices: for a levelling character the ones it can wear soon
@@ -2189,7 +2279,7 @@ function uniquesCard() {
     loaded = true;
     inner.replaceChildren(loading(t("unLoading")));
     try {
-      const r = await DATA.uniques();
+      const r = await DATA.uniques(true);
       inner.replaceChildren(...renderUniqueLinks(r, () => load(true)));
     } catch (e) { inner.replaceChildren(h("p", { class: "muted" }, e.message)); }
   };
@@ -2354,7 +2444,7 @@ function renderAdvice(a, slot) {
       () => api(`/api/gear/advice/craft?slot=${encodeURIComponent(slot)}&mode=${mode}&${buildQuery()}`))));
     const marketBtn = h("button", { class: "ghost small", "data-wait": "saMarketSearching" }, t("saMarket"));
     marketBtn.onclick = open(marketBtn, async () => adviceMarket(await api("/api/gear/advice/market",
-      { method: "POST", body: { slot, mode, status: tradeStatus() } })));
+      { method: "POST", body: { slot, mode, currency:gearCurrency(), status: tradeStatus() } })));
     // a character going toward its build: the item against what the character wears; a build alone: against its own
     const against = a.you ? h("span", {}, h("span", { class: "small muted" }, a.you.uniqueWorn ? t("saYouVsUnique") : t("saYouVsWorn")), " ", metric(b.you))
       : h("span", {}, h("span", { class: "small muted" }, a.uniqueWorn ? t("saVsUnique") : t("saVsWorn")), " ", metric(b));
@@ -2380,6 +2470,10 @@ function renderAdvice(a, slot) {
 // the market for an item like the best one: what the search asked for, the price of the cheapest finds, and each
 // find put on the build by PoB (the ones better than the worn item first)
 function adviceMarket(r) {
+  if(r.status!==tradeStatus())return h("div");
+  return h("div",{class:"advice-market-result"},chip("tag",t(purchaseModes[r.status])),adviceMarketItems(r));
+}
+function adviceMarketItems(r) {
   const s = r.searches[0];
   if (!s) return h("p", { class: "muted small" }, t("saMarketNone"));
   const head = h("div", { class: "trade-head" }, h("span", { class: "muted small" }, t("trLeague", trName(r.league))), " ",
@@ -2740,10 +2834,28 @@ const TRADE_CURRENCY = { exalted: "Exalted Orb", divine: "Divine Orb", chaos: "C
 const tradeThreshold = () => {
   try { return Number(localStorage.getItem("poe2lab.tradeThreshold")) || 15; } catch (_) { return 15; }
 };
-// sellers: online now only (the player's choice), or also instant buyout listings
-const tradeStatus = () => {
-  try { return localStorage.getItem("poe2lab.tradeStatus") === "available" ? "available" : "online"; } catch (_) { return "online"; }
-};
+// Keep the purchase method separate from the legacy seller-online preference.
+const purchaseModes = {securable:"trStatusInstant",online:"trStatusOnline",available:"trStatusAvailable"};
+let purchaseMode = "securable";
+try {
+  const saved = localStorage.getItem("poe2lab.purchaseMode");
+  if (Object.hasOwn(purchaseModes,saved)) purchaseMode = saved;
+} catch (_) {}
+const tradeStatus = () => purchaseMode;
+function purchasePicker(reset) {
+  const select=h("select",{class:"trade-method","aria-label":t("trSellers"),onchange:e=>{
+    purchaseMode=e.target.value;
+    try{localStorage.setItem("poe2lab.purchaseMode",purchaseMode);}catch(_){}
+    for(const slot of Object.keys(tradeState))delete tradeState[slot];
+    document.querySelectorAll(".trade-method").forEach(control=>{
+      control.value=purchaseMode;
+      control.resetResults();
+    });
+    document.querySelectorAll(".advice-market-result").forEach(el=>el.remove());
+  }},Object.entries(purchaseModes).map(([id,label])=>h("option",{value:id,selected:purchaseMode===id},t(label))));
+  select.resetResults=reset;
+  return select;
+}
 
 function tradeBlock(slot) {
   const box = h("div", { class: "trade" });
@@ -2763,12 +2875,8 @@ function openTrade(box, slot) {
     } });
   const go = h("button", { class: "primary small", onclick: () => run() }, t("trSearch"));
   const note = h("div", { class: "muted small", style: "margin:-2px 0 8px" });
-  const drawNote = () => note.replaceChildren(t(tradeStatus() === "online" ? "trNoteOnline" : "trNoteAvailable"), " ", t("trNote"));
-  const status = h("select", { onchange: (e) => {
-    try { localStorage.setItem("poe2lab.tradeStatus", e.target.value); } catch (_) { /* storage blocked */ }
-    drawNote();
-  } }, [["online", t("trStatusOnline")], ["available", t("trStatusAvailable")]].map(([v, label]) =>
-    h("option", { value: v, selected: tradeStatus() === v }, label)));
+  const drawNote = () => note.replaceChildren(t({securable:"trNoteInstant",online:"trNoteOnline",available:"trNoteAvailable"}[tradeStatus()]), " ", t("trNote"));
+  const status = purchasePicker(()=>{out.replaceChildren();drawNote();});
   drawNote();
   box.replaceChildren(h("div", { class: "craft-head" }, h("b", {}, t("trTitle")), h("div", { class: "sub" }, t("trSub"))),
     h("div", { class: "row craft-controls" }, h("label", {}, t("trThreshold"), " ", threshold, " %"),
@@ -2778,7 +2886,10 @@ function openTrade(box, slot) {
     go.disabled = true;
     out.replaceChildren(loading(t("trSearching")));
     try {
-      tradeState[slot] = await api("/api/trade/search", { method: "POST", body: { slot, mode: state.mode, threshold: 0, status: tradeStatus() } });
+      const currency=gearCurrency();
+      const found = await api("/api/trade/search", { method: "POST", body: { slot, build:state.build.name, currency, mode: state.mode, threshold: 0, status: tradeStatus() } });
+      if(!box.isConnected || currency!==gearCurrency() || found.status!==tradeStatus())return;
+      tradeState[slot]=found;
       show(tradeState[slot]);
     } catch (e) {
       out.replaceChildren(h("p", { class: "bad" }, e.message));
@@ -2836,7 +2947,7 @@ function tradeList(items, good) {
         it.unmet.length ? h("div", {}, chip("must", t("trUnmet", it.unmet.join(", ")))) : null)),
     it.error ? h("div", { class: "bad small" }, it.error) : deltas(it.changes),
     h("div", { class: "trade-item-foot" }, priceCell(it.price),
-      it.whisper ? h("button", { class: "ghost small", title: it.whisper, onclick: copy(it.whisper) }, t("trWhisper")) : null))));
+      tradeStatus()==="securable" ? chip("ok",t("trStatusInstant")) : it.whisper ? h("button", { class: "ghost small", title: it.whisper, onclick: copy(it.whisper) }, t("trWhisper")) : null))));
 }
 
 // ---------- how to craft: the general principles, cheap to expensive ----------
@@ -3440,7 +3551,7 @@ TABS.tree = async (view) => {
     auCard("tree:about", t("auTreeTitle"), t("auTreePh")), auSecNote("tree"),
     AU.edit || lvTree ? h("div", { class: "card au-card" }, h("h3", {}, I("pencil", "c-gold"), " ", t("auTreeLv")),
       h("div", { class: "sub" }, t("auTreeLvSub")), h("div", { class: "lr-sec-v au-tree-lv" }, ...auList("tree:leveling", [], [], ["passive"]))) : null,
-    planCard(r.plan, r.points),
+    planCard(r.plan, r.points, graph),
     h("div", { class: "card" }, damagePathAdvice(null, r, viewTree)),
     asc.error ? h("div", { class: "card" }, h("p", { class: "muted" }, asc.error))
       : foldedCard(ascendancyCard(asc, graph), "ascendancy", asc.ascendancy ? t("tvAscPoints", asc.points, asc.maxPoints) : null),
@@ -3619,16 +3730,34 @@ function pointsLine(p) {
       title: t("tvWsPointsHint", p.wsTotal) }, " · ", t("tvWsPoints", k, p["ws" + k], p.wsTotal))) : []));
 }
 
-function planCard(plan, points) {
+function planCard(plan, points, graph) {
+  const tr=labText, preview=h("div",{class:"stack"});
+  const nodes=graph.nodes.filter(n=>n.alloc && ["Notable","Keystone","Socket"].includes(n.type));
+  const locks=new Set(nodes.filter(n=>n.type!=="Notable" || /trigger|charge|reserve|spirit|rage|convert|cannot|instead/i.test(n.stats.join(" "))).map(n=>n.id));
+  const protect=h("details",{},h("summary",{},tr("Сохранить важные узлы","Protect important passives")),
+    h("div",{class:"lab-grid"},nodes.map(n=>h("label",{class:"row small",title:n.stats.map(x=>trMod(x)).join(" · ")},
+      h("input",{type:"checkbox",checked:locks.has(n.id),onchange:e=>{
+        if(e.target.checked) locks.add(n.id); else locks.delete(n.id);
+        preview.replaceChildren();
+      }}),trName(n.name)||"#"+n.id))));
   const optimize = h("button", { class: "primary", onclick: async () => {
-    const r = await treeCall("/api/tree/optimize", { mode: state.mode, seed: Math.floor(Math.random() * 1e9) }, t("optimizing"));
-    if (r) toast(r.found ? t("optimized", r.found) : t("optimizedNone"), !!r.found);
-  } }, plan && plan.log.length ? t("optimizeMore") : t("optimize"));
+    const req={build:state.build.name,mode:state.mode,seed:Math.floor(Math.random()*1e9),protected:[...locks]};
+    optimize.disabled=true;
+    protect.inert=true;
+    preview.replaceChildren(loading(t("optimizing")));
+    try{
+      const data=await api("/api/tree/optimize",{method:"POST",body:{...req,preview:true}});
+      if(!data.steps.length){preview.textContent=t("optimizedNone");return;}
+      preview.replaceChildren(deltas(data.changes,METRIC,0.01),
+        ...data.steps.map(x=>h("div",{class:"small"},x.removed.length?"− "+x.removed.map(n=>trName(n)).join(", ")+" → ":"","+ "+x.added.map(n=>trName(n)).join(", "))),
+        h("button",{class:"primary small",onclick:()=>treeCall("/api/tree/optimize",req,t("optimizing"))},tr("Применить в плане","Apply to plan")));
+    }catch(e){preview.textContent=e.message;}finally{optimize.disabled=false;protect.inert=false;}
+  } }, tr("Оптимизировать дерево · предпросмотр","Optimize tree · preview"));
   // the points: what the character's level gives (pointsLine); the edits themselves are in the strip above the tab
   return h("div", { class: "card plan" },
     h("h3", {}, t("planTitle")), h("div", { class: "sub" }, t("planSub", t("mode_" + state.mode))), pointsLine(points),
     plan && plan.log.length ? null : h("p", { class: "muted" }, t("planEmpty")),
-    h("div", { class: "row", style: "margin-top:10px" }, optimize));
+    protect,h("div", { class: "row", style: "margin-top:10px" }, optimize),preview);
 }
 
 // ---- jewels in the tree's sockets: each socket's jewel and what it gives; take it out, or put in a unique, one
@@ -4454,45 +4583,85 @@ function optionTitle(q, i) {
 const optionText = (o) => o.lines.map((l) => trMod(l)).join(" · ");
 const worthless = (o) => !Object.values(o.changes).some((v) => Math.abs(v) >= 0.3);
 
-// the player's answer kept in the build profile: every number counts the reward from now on
-async function saveQuest(var_, value) {
-  const nd = await api(`/api/quests?mode=${state.mode}&${buildQuery()}`, { method: "POST", body: { var: var_, value } });
-  resetCache();
-  state.cache[`quests:${state.mode}`] = Promise.resolve(nd);
-  toast(t("qSaved"), true);
-  return nd;
+// A shared draft for the overview, Spirit warning and profile. Never mutate cached PoB data.
+const questDrafts = new Map();
+function questEditor(root, draw) {
+  const name = state.build.name, key = JSON.stringify([name,state.build.characterVersion]);
+  if (!questDrafts.has(key)) questDrafts.set(key,{pending:new Map(),busy:false});
+  const draft = questDrafts.get(key);
+  const refresh = () => document.querySelectorAll("[data-quest-editor]").forEach(el=>{
+    if(el.questDraft===draft) el.renderQuests();
+  });
+  const tr = labText;
+  questsData().then(data=>{
+    const original = new Map([...data.fixed.map(q=>[q.var,q.taken]), ...data.choices.map(q=>[q.var,q.chosen || "None"])]);
+    const edit = (id,value)=>{
+      if(draft.busy) return;
+      if(original.get(id)===value) draft.pending.delete(id);
+      else draft.pending.set(id,value);
+      refresh();
+    };
+    const apply = async ()=>{
+      if(draft.busy || !draft.pending.size || state.build?.name!==name) return;
+      const mode=state.mode;
+      draft.busy=true;
+      refresh();
+      try {
+        const updated=await api("/api/quests?mode="+mode+"&"+buildQuery(),{method:"POST",
+          body:Array.from(draft.pending,([id,value])=>({var:id,value}))});
+        draft.pending.clear();
+        if(state.build?.name!==name) return;
+        resetCache();
+        state.cache["quests:"+mode]=Promise.resolve(updated);
+        toast(t("qSaved"),true);
+        if(!state.page) switchTab(state.tab);
+      } catch(e) { toast(e.message); }
+      finally { draft.busy=false; if(draft.pending.size) refresh(); }
+    };
+    root.dataset.questEditor="1";
+    root.questDraft=draft;
+    root.renderQuests=()=>{
+      const count=draft.pending.size;
+      const bar=h("div",{class:"row q-actions"},
+        h("button",{class:"primary small",disabled:!count||draft.busy,onclick:apply},
+          draft.busy?t("counting"):tr("Пересчитать","Recalculate")+(count?" · "+count:"")),
+        count?h("button",{class:"ghost small",disabled:draft.busy,onclick:()=>{draft.pending.clear();refresh();}},
+          tr("Отменить изменения","Discard changes")):null,
+        h("span",{class:"small muted",role:"status"},count?tr("Пока показаны прежние расчёты","Calculations still show saved rewards"):tr("Изменений нет","No changes")));
+      const fixed=data.fixed.map(q=>({...q,taken:draft.pending.get(q.var)??q.taken}));
+      const choices=data.choices.map(q=>{
+        const pick=draft.pending.get(q.var)??q.chosen;
+        return {...q,chosen:pick==="None"?null:pick};
+      });
+      const controls=".qm-reward:not(.choice), .q-option, .q-fixed input, .q-spirit input, .qm-select";
+      const index=Array.from(root.querySelectorAll(controls)).indexOf(document.activeElement);
+      draw({...data,fixed,choices,unchosen:choices.filter(q=>!q.chosen)},edit,bar);
+      if(index>=0) root.querySelectorAll(controls)[index]?.focus({preventScroll:true});
+      for(const input of root.querySelectorAll(controls))
+        input.disabled=draft.busy;
+    };
+    root.renderQuests();
+  }).catch(e=>root.append(h("p",{class:"bad"},e.message)));
 }
 
 function spiritRewards() {
-  const box = h("fieldset", { class: "stack small" }, t("qSpiritCheck"));
-  questsData().then(({ fixed }) => {
-    for (const q of fixed.filter((r) => r.lines.some((l) => /to Spirit$/i.test(l)))) {
-      const input = h("input", { type: "checkbox", checked: q.taken, onchange: async () => {
-        box.disabled = true;
-        try {
-          await saveQuest(q.var, input.checked);
-          if (box.isConnected) switchTab(state.tab);
-        } catch (e) {
-          input.checked = q.taken;
-          toast(e.message);
-        } finally { box.disabled = false; }
-      } });
-      box.append(h("label", { class: "row" }, input, questName(q), " · ", trMod(q.stat)));
-    }
-  }).catch((e) => { box.textContent = e.message; });
+  const box=h("fieldset",{class:"stack small q-spirit"});
+  questEditor(box,({fixed},edit,bar)=>{
+    box.replaceChildren(t("qSpiritCheck"),...fixed.filter(q=>q.lines.some(l=>/to Spirit$/i.test(l))).map(q=>
+      h("label",{class:"row"},h("input",{type:"checkbox",checked:q.taken,onchange:e=>edit(q.var,e.target.checked)}),
+        questName(q)," · ",trMod(q.stat))),bar);
+  });
   return box;
 }
 
 function questsCard() {
   const card = h("div", { class: "card stack q-card" }, h("h3", {}, t("qTitle")), h("div", { class: "sub" }, t("qSub")),
     loading(t("qLoading")));
-  const draw = (d) => {
+  const draw = (d,save,bar) => {
+    const expanded=card.querySelector("details")?.open;
     const head = card.querySelector("h3");
     head.querySelector(".fold-sum")?.remove();
     head.append(h("span", { class: "fold-sum" }, d.unchosen.length ? t("qSumOpen", d.unchosen.length) : t("qSumDone")));
-    const save = async (var_, value) => {
-      try { draw(await saveQuest(var_, value)); } catch (e) { toast(e.message); }
-    };
     const choice = (q) => h("div", { class: "q-quest" },
       h("div", { class: "q-head" }, h("b", {}, questName(q)), h("span", { class: "muted small" }, questWhere(q)),
         q.chosen ? null : h("span", { class: "chip warn" }, t("qNotChosen"))),
@@ -4509,16 +4678,14 @@ function questsCard() {
       h("span", {}, f.lines.map((l) => trMod(l)).join(" · ")), h("span", { class: "muted small" }, questWhere(f)),
       Object.values(f.changes).some((v) => Math.abs(v) >= 0.3) ? deltas(f.changes, METRIC, 0.3) : null));
     card.replaceChildren(...[head, card.querySelector(".sub"), ...d.choices.map(choice),
-      h("details", {}, h("summary", { class: "small" }, t("qFixed", d.fixed.filter((f) => f.taken).length, d.fixed.length)),
-        h("div", { class: "hint" }, t("qFixedHint")), h("div", { class: "stack", style: "gap:4px;margin-top:6px" }, fixed))].filter(Boolean));
+      h("details", {open:expanded}, h("summary", { class: "small" }, t("qFixed", d.fixed.filter((f) => f.taken).length, d.fixed.length)),
+        h("div", { class: "hint" }, t("qFixedHint")), h("div", { class: "stack", style: "gap:4px;margin-top:6px" }, fixed)),bar].filter(Boolean));
   };
-  questsData().then(draw).catch((e) => card.append(h("p", { class: "muted" }, e.message)));
+  questEditor(card,draw);
   return foldedCard(card, "quests", null);
 }
 
-// The overview's map of the campaign's permanent stats: act by act, each reward's stat, who or what gives it, where
-// and at which level, and whether the build counts it; the sum of what is taken on top. A fixed reward is marked
-// taken here with a press; a choice opens the profile, where its options are compared.
+// Campaign map and inline reward choices.
 const QUEST_BOSSES = new Set(["Beira", "King In The Mists", "Candlemass", "Ignagduk", "Blackjaw", "Lythara"]);
 // a reward's picture by what it gives, in its colour
 const QUEST_ICONS = [[/Spirit/, "spark", "var(--gold)"], [/Fire Resistance/, "fire", "var(--fire)"],
@@ -4551,10 +4718,7 @@ function questTotals(lines) {
 function questMapCard() {
   const card = h("div", { class: "card stack qm-card" }, h("h3", {}, t("qmTitle")), h("div", { class: "sub" }, t("qmSub")),
     loading(t("qLoading")));
-  const toggle = async (var_, value) => {
-    try { await saveQuest(var_, value); switchTab(state.tab); } catch (e) { toast(e.message); }
-  };
-  const draw = (d) => {
+  const draw = (d,toggle,bar) => {
     const all = [...d.fixed, ...d.choices].sort((a, b) => a.act - b.act || a.level - b.level);
     const taken = (q) => (q.options ? !!q.chosen : q.taken);
     const tile = (q) => {
@@ -4562,13 +4726,17 @@ function questMapCard() {
       const lines = q.options ? (pick ? pick.lines : []) : q.lines;
       const stat = q.options && !pick ? t("qmChoose", q.options.length) : lines.map((l) => trMod(l)).join(" · ");
       const who = QUEST_BOSSES.has(q.info) ? I("skull") : I("compass");
-      return h("button", {
+      return h(q.options?"div":"button", {
         class: "qm-reward" + (taken(q) ? " taken" : "") + (q.options ? " choice" : ""),
         title: q.options ? t("qmChoiceHint") : t(q.taken ? "qmUntake" : "qmTake"),
-        onclick: () => (q.options ? switchTab("profile") : toggle(q.var, !q.taken)) },
+        onclick: q.options ? null : () => toggle(q.var, !q.taken) },
       h("div", { class: "qm-stat" }, questIcon(lines.join(" ") || q.options.map((o) => o.value).join(" ")), h("b", {}, stat)),
       q.options ? h("div", { class: "qm-pick" }, q.chosen ? "✓ " + t("qmChosen", q.options.length)
         : pick ? "★ " + t("qmBestOf", q.options.length) : t("qNotChosen")) : null,
+      q.options ? h("select",{class:"qm-select","aria-label":questName(q),onchange:e=>toggle(q.var,e.target.value)},
+        h("option",{value:"None",selected:!q.chosen},t("qNotChosen")),
+        q.options.map((o,i)=>h("option",{value:o.value,selected:q.chosen===o.value},
+          (o.best?"★ ":"")+(optionTitle(q,i)?optionTitle(q,i)+" · ":"")+optionText(o)))) : null,
       h("div", { class: "qm-who" }, who, h("span", {}, questName(q))),
       h("div", { class: "qm-where muted small" }, questArea(q.area), " · ", t("lrLv", q.level)),
       ...auElNotes([[`qst:${q.var}`, questName(q)]]),
@@ -4584,9 +4752,9 @@ function questMapCard() {
         totals.map((l) => h("span", { class: "qm-total" }, questIcon(l), trMod(l)))) : null,
       h("div", { class: "qm-acts" }, acts.map((a) => h("div", { class: "qm-act" },
         h("div", { class: "qm-act-head" }, h("span", { class: "lr-mark" }, lrStageMark(a)), h("b", {}, lrStageName(a))),
-        all.filter((q) => (QUEST_ACT[q.act] || "maps") === a).map(tile))))].filter(Boolean));
+        all.filter((q) => (QUEST_ACT[q.act] || "maps") === a).map(tile)))),bar].filter(Boolean));
   };
-  questsData().then(draw).catch((e) => card.append(h("p", { class: "muted" }, e.message)));
+  questEditor(card,draw);
   return card;
 }
 
@@ -6013,16 +6181,27 @@ function renderUniqueLinks(r, reload) {
   const leveling = r.level && r.level < 65;
   const scopeSeg = leveling ? h("div", { class: "segmented small-seg" }, [["level", t("unScopeLevel", r.maxLevel || r.level + 5)], ["all", t("unScopeAll")]].map(([k, label]) =>
     h("button", { class: (state.uniqueScope || "level") === k ? "active" : "", onclick: () => { state.uniqueScope = k; reload(); } }, label))) : null;
-  const head = h("div", {}, h("div", { class: "sub" }, t("unSub", r.considered)),
+  const tr=labText, group=r.cohort;
+  const peerInfo = group?.status==="ok" && group.total ? h("div",{class:"row small"},
+    chip("tag","poe.ninja · "+group.league),h("b",{},trName(group.asc)+" · "+trName(group.skill)),
+    tr("Персонажей · ","Characters · ")+fmt(group.total),
+    tr("Сначала — популярные уники, прошедшие отбор PoB.","Popular items that pass the PoB checks appear first."))
+    : h("div",{class:"hint"},group?.status==="offline" ? tr("Статистика poe.ninja недоступна.","poe.ninja statistics unavailable.") :
+      tr("Нет статистики по сочетанию возвышения и умения.","No statistics for this ascendancy and skill."),
+      tr(" Показан локальный подбор PoB."," Showing local PoB suggestions."));
+  const head = h("div", {},peerInfo,h("div", { class: "sub" }, tr("Кандидатов · ","Candidates · ")+r.considered+
+    tr(" · примерено в PoB · "," · checked in PoB · ")+r.tried+tr(". Надетые уники исключены.",". Equipped uniques excluded.")),
     r.outweighed ? h("div", { class: "hint", style: "margin-bottom:8px" }, t("unOutweighed", r.outweighed)) : null, scopeSeg);
   if (!r.suggestions.length) return [head, h("p", { class: "muted" }, t("unNone"))];
-  // its price on poe.ninja (the chosen league): in exalted orbs under one divine
+  // Use the same currency as the gear budget.
   const prices = r.prices || {};
   const price = (name) => {
     const x = (prices.byName || {})[name];
     if (!x) return h("span", { class: "chip tag", title: t("unNoPriceHint") }, t("unNoPrice"));
-    const rate = prices.exaltedPerDivine || 0;
-    const text = x.div < 1 && rate ? `${fmt(x.div * rate, x.div * rate < 10 ? 1 : 0)} ex` : `${fmt(x.div, x.div < 10 ? 1 : 0)} div`;
+    const currency=gearCurrency(), rate=prices.rates?.[currency];
+    if(!rate || !x.div)return chip("tag",t("unNoPrice"));
+    const amount=x.div*rate;
+    const text="≈ "+fmt(amount,amount<0.01?6:2)+" "+trName(TRADE_CURRENCY[currency]);
     return h("span", { class: "chip " + (x.div >= UNIQUE_DEAR_DIV ? "warn" : "ok"), title: t("unPriceHint", trName(prices.league || ""), x.listings) }, "💰 ", text);
   };
   const cards = r.suggestions.map((u) => {
@@ -6032,6 +6211,10 @@ function renderUniqueLinks(r, reload) {
         u.level ? h("span", { class: "muted small" }, t("unLevel", u.level)) : null,
         u.level && u.level <= UNIQUE_START_LEVEL ? h("span", { class: "chip ok", title: t("unStartHint") }, "🚀 ", t("unStart")) : null,
         price(u.name)),
+      group?.counts[u.name] && group.total ? h("div",{class:"row small"},
+        chip("ok","poe.ninja · "+fmt(group.counts[u.name]*100/group.total,1)+"%"),
+        tr("Носят ","Equipped by ")+group.counts[u.name]+" / "+group.total) :
+        group?.status==="ok" ? h("span",{class:"muted small"},tr("Подбор по механикам PoB","PoB mechanics match")) : null,
       h("ul", { class: "un-reasons small" }, u.reasons.map((x) => h("li", {}, reason(x)))),
       h("div", { class: "small" }, h("span", { class: "muted" }, t("unWorth", slotName(u.slot))), " ",
         u.outsidePob ? h("span", { class: "chip util" }, t("unPobBlind")) : deltas(u.changes, METRIC, 0.5)),

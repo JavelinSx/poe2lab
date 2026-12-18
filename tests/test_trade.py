@@ -64,7 +64,9 @@ def test_queries_ask_for_the_key_mods_then_an_item_made_for_the_build():
     key, ideal = trade.queries(mods, "armour.gloves", 70, {"str": 150, "dex": 40, "int": 20})
     assert [f["id"] for f in key["body"]["query"]["stats"][0]["filters"]] == [m["id"] for m in mods[:4]]
     assert key["body"]["query"]["stats"][0]["type"] == "and" and key["body"]["sort"] == {"price": "asc"}
-    assert key["body"]["query"]["status"] == {"option": "online"}  # sellers online now only
+    for query in (key, ideal):
+        for body in [query["body"], *(b for _, b in query["relaxed"])]:
+            assert body["query"]["status"] == {"option": "securable"}
     reqs = key["body"]["query"]["filters"]["req_filters"]["filters"]
     assert reqs == {"lvl": {"max": 70}, "str": {"max": 150}, "dex": {"max": 40}, "int": {"max": 20}}
     # nothing has all four: 3 of them, then 2 - what must stay (a capped resistance) always required
@@ -74,7 +76,7 @@ def test_queries_ask_for_the_key_mods_then_an_item_made_for_the_build():
         assert [f["id"] for f in and_group["filters"]] == ["explicit.stat_1"]
         assert count_group["value"] == {"min": n - 1} and len(count_group["filters"]) == 3
     assert ideal["relaxed"] == []
-    # sellers: online now by default, or also instant buyout listings
+    assert trade.queries(mods, "armour.gloves", 70, status="online")[0]["body"]["query"]["status"] == {"option": "online"}
     assert trade.queries(mods, "armour.gloves", 70, status="available")[0]["body"]["query"]["status"] == {"option": "available"}
     and_group, count_group = ideal["body"]["query"]["stats"]
     assert [f["id"] for f in and_group["filters"]] == ["explicit.stat_1"]

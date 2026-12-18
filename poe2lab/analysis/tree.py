@@ -164,7 +164,7 @@ def analyse(engine, profile: MapProfile, mode: str = "balanced", max_points: int
 
 
 def optimize(engine, profile: MapProfile, mode: str, budget: int, seed: int | None = None, rounds: int = 8,
-             max_points: int = 5, pick_from: int = 3) -> dict:
+             max_points: int = 5, pick_from: int = 3, protected=()) -> dict:
     """Trade weak branches for strong notables while the goal's total improves, within `budget` points.
 
     Each round removes one of the `pick_from` cheapest branches (picked at random - so every run can find a
@@ -175,20 +175,32 @@ def optimize(engine, profile: MapProfile, mode: str, budget: int, seed: int | No
     weights = defence_weights(survivable_hits(engine, profile))
     start = engine.what_if(config=Pricing(engine, profile).cfg)
 
+    protected = set(protected)
+
     def total() -> float:  # the tree as it stands, with the Rage and charges it keeps
-        return _value(metric_changes(engine.what_if(config=Pricing(engine, profile).cfg), start), mode, weights)
+        now = engine.what_if(config=Pricing(engine, profile).cfg)
+        if any(now.get(k, 0) < min(0, start.get(k, 0)) for k in ("SpiritUnreserved", "ManaUnreserved")):
+            return float("-inf")
+        if any(now.get("Req"+a, 0) - now.get(a, 0) > max(0, start.get("Req"+a, 0) - start.get(a, 0))
+               for a in ("Str", "Dex", "Int")):
+            return float("-inf")
+        return _value(metric_changes(now, start), mode, weights)
 
     def spend() -> list[str]:
         return _spend(engine, profile, mode, weights, lambda: budget - engine.tree_points(), max_points)
 
     steps, tried = [], set()
+    engine.tree_snapshot("optimize-initial")
     added = spend()
     current = total()
-    if added:
+    if added and current <= 0:
+        engine.tree_restore("optimize-initial")
+        current = 0.
+    elif added:
         steps.append({"removed": [], "added": added, "total": current})
     for _ in range(rounds):
         weak = [b for b in branch_options(engine, Pricing(engine, profile), mode, weights)
-                if b["kind"] == "value" and b["id"] not in tried]
+                if b["kind"] == "value" and b["id"] not in tried and b["id"] not in protected and not protected.intersection(b["depends"])]
         if not weak:
             break
         branch = rng.choice(weak[:pick_from])

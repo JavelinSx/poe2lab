@@ -202,15 +202,16 @@ def item_mods(db: ModDB, mods: list[tuple], tags, level: int) -> list[dict]:
     return out
 
 
-STATUSES = ("online", "available")  # sellers online now; or also instant buyout listings (bought without the seller)
+DEFAULT_STATUS = "securable"  # instant buyout only
+STATUSES = (DEFAULT_STATUS, "online", "available")
 
 
 def queries(mods: list[dict], cat: str, level: int, attributes: dict[str, float] | None = None,
-            status: str = "online") -> list[dict]:
+            status: str = DEFAULT_STATUS) -> list[dict]:
     """The two searches: the key mods (all of them; when nothing has them all, `relaxed` holds the searches for
     fewer: 3 of 4, then 2 of 4), then an item made for the build (most of the best eight). Only what the character
     can wear: its level, and its attributes without the worn item (an item's own attributes do not count towards its
-    requirements); `status`: sellers online now, or also instant buyout listings."""
+    requirements); `status`: instant buyout, in-person online, or both."""
     reqs = {"lvl": {"max": level}}
     for key, value in (attributes or {}).items():
         reqs[key] = {"max": int(value)}

@@ -42,6 +42,7 @@ TABS.dummy = async (view) => {
   DM.mix = r.mix || [];
   if (DM.build !== state.build.name || !DM.sc) {
     DM.res = DM.compare = DM.camera = null;
+    DM.trial = null;
     DM.build = state.build.name;
     DM.dpsId = "";
     try { DM.dpsId = localStorage.getItem(dmKey()+":dps") || ""; } catch (_) {}
@@ -71,7 +72,7 @@ TABS.dummy = async (view) => {
 // recount after a change (the last one wins)
 function dmChanged(redraw = true) {
   ++DM.token;
-  DM.res = null;
+  DM.res = DM.trial = null;
   dmSave();
   if (redraw && DM.redraw) DM.redraw();
   else {
@@ -98,7 +99,35 @@ async function dmCalc() {
       toast(t("mixChanged"), true);
     }
   } catch (e) { if (token !== DM.token) return; DM.res = { error: e.message }; }
+  dmSelectDps();
+}
+
+// Preview an unused attack without changing the saved scenario or the build-wide damage mix.
+async function dmSelectDps() {
+  const skill = dmDpsSkill(), base = DM.res;
+  const place = skill && DM.sc.skills[skill.id];
+  const used = base?.skills?.some(row => row.id === skill?.id && (row.uses || row.dps));
+  DM.trial = null;
+  if (!base?.skills || !place || (place.on !== false && (place.mode !== "spam" || used))) {
+    dmRefreshDps();
+    return;
+  }
+  const trial = DM.trial = {id:skill.id, pending:true};
+  const scenario = structuredClone(DM.sc);
+  const selected = scenario.skills[skill.id];
+  selected.on = true;
+  if (selected.mode === "spam") {
+    for (const [id,p] of Object.entries(scenario.skills)) {
+      if (p.mode === "spam") p.share = id === skill.id ? 100 : 0;
+    }
+  }
   dmRefreshDps();
+  try {
+    trial.result = await api("/api/dummy/calc?preview=true&replay=true&"+buildQuery(),
+      {method:"POST",body:{scenario}});
+  } catch (e) { trial.result = {error:e.message}; }
+  trial.pending = false;
+  if (DM.trial === trial && DM.res === base) dmRefreshDps();
 }
 
 function dmRefreshDps() {
@@ -184,7 +213,8 @@ function dmDpsSkill() {
 
 // Project the completed rotation onto one damage source without changing the scenario.
 function dmDpsView() {
-  const r = DM.res, focus = dmDpsSkill();
+  const focus = dmDpsSkill();
+  const r = DM.trial && DM.trial.id === focus?.id ? DM.trial.result : DM.res;
   if (!r?.skills || !focus) return r;
   const skills = r.skills.filter(s => s.id === focus.id || s.id === focus.id + ":x");
   const dummies = r.dummies.map(d => ({...d,
@@ -198,18 +228,27 @@ function dmDpsPicker(r) {
   const select = h("select", {onchange:e => {
     DM.dpsId = e.target.value;
     try { localStorage.setItem(dmKey()+":dps", DM.dpsId); } catch (_) {}
-    dmRefreshDps();
+    dmSelectDps();
     document.querySelector(".dm-picker select")?.focus({preventScroll:true});
   }}, h("option",{value:""},tr("Все умения","All skills")),
     dmDpsOptions().map(s => h("option",{value:s.id},
       dmEffectName(s) + " #" + s.group + (DM.sc.skills[s.id]?.on ? "" : tr(" · выключено"," · disabled")))));
   select.value = focus?.id || "";
+  const p = focus && DM.sc.skills[focus.id];
+  const trial = DM.trial && DM.trial.id === focus?.id;
+  let hint = trial ? (p.mode === "spam"
+    ? tr("Пробный расчёт · 100% времени основной атаки. Ротация билда не изменена.","Preview · 100% of primary attack time. Saved rotation unchanged.")
+    : tr("Пробный расчёт с включённым умением. Ротация не изменена.","Preview with skill enabled. Saved rotation unchanged."))
+    : tr("Вклад умения по всем целям в текущей ротации.","Skill contribution across all targets in this rotation.");
+  if (focus && r?.skills && !r.total) {
+    hint += " " + (!r.dummies.length ? tr("Добавьте цель.","Add a target.")
+      : r.skills.some(s=>s.uses) ? tr("Нет урона за 10–20 с. Проверьте дальность и попадания.","No damage at 10–20s. Check range and hits.")
+      : tr("Нет применений за 10–20 с. Проверьте ману, заряды и условия срабатывания.","No uses at 10–20s. Check mana, charges and trigger requirements."));
+  }
   return h("div",{class:"dm-picker"},
     h("label",{class:"dm-tools"},h("b",{},tr("Показывать DPS","Show DPS for")),select,
-      h("strong",{"aria-live":"polite"},r?.skills ? fmt(r.total)+" DPS" : "—")),
-    focus ? h("div",{class:"small muted"},!DM.sc.skills[focus.id]?.on
-      ? tr("Включите умение в настройках ротации.","Enable this skill in rotation settings.")
-      : tr("Показан вклад умения по всем целям. Бафы и триггеры ротации сохранены.","Damage across all targets with rotation buffs and triggers.")) : null);
+      h("strong",{"aria-live":"polite"},r?.skills ? fmt(r.total)+" DPS" : r?.error ? "—" : t("dmCounting"))),
+    focus ? h("div",{class:"small muted"},r?.error || hint) : null);
 }
 
 function dmField(draw) {
@@ -219,7 +258,7 @@ function dmField(draw) {
   const NS = "http://www.w3.org/2000/svg";
   const el = (tag, attrs, ...kids) => { const e = document.createElementNS(NS, tag); for (const [a, v] of Object.entries(attrs)) e.setAttribute(a, v); kids.forEach((c) => c && e.append(c)); return e; };
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "dm-field" });
-  const at = sc.char || DM.res?.char || { x: 0, y: 0 };
+  const at = sc.char || DM.trial?.result?.char || DM.res?.char || { x: 0, y: 0 };
   DM.fieldMap = { X, Y, el };
   for (let m = Math.ceil(DM_FIELD.x0); m <= DM_FIELD.x1; m++) svg.append(el("line", { x1: X(m), y1: 0, x2: X(m), y2: H, class: m % 5 ? "dm-grid" : "dm-grid5" }));
   for (let m = Math.ceil(DM_FIELD.y0); m <= DM_FIELD.y1; m++) svg.append(el("line", { x1: 0, y1: Y(m), x2: W, y2: Y(m), class: m % 5 ? "dm-grid" : "dm-grid5" }));
@@ -307,7 +346,7 @@ function dmField(draw) {
   drag(me, () => (sc.char = sc.char || { x: at.x, y: at.y }), (x, y) => { sc.char = { x, y }; });
   svg.append(me);
   const r = DM.res;
-  return h("div", { class: "card dm-field-card" }, dmArena(svg, W, H, k, at, dmg),
+  return h("div", { class: "card dm-field-card" }, dmLabTools(), dmArena(svg, W, H, k, at, dmg),
     h("div", { class: "row small" }, h("span", { class: "muted" }, t(sc.char ? "dmCharHand" : "dmCharAuto")),
       sc.char ? h("button", { class: "ghost small", onclick: () => { delete sc.char; dmChanged(); } }, t("dmCharToAuto")) : null,
       r && r.surrounded !== undefined ? h("span", { class: "chip small" + (r.surrounded ? " ok" : "") }, t(r.surrounded ? "dmSurrounded" : "dmNotSurrounded", r.around)) : null),

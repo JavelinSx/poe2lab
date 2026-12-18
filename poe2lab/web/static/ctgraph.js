@@ -66,14 +66,22 @@ function ctSkillGraph(d, opts = {}) {
   const board = h("div", { class: "cg-board", style: `width:${w}px;height:${hgt}px` });
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("class", "cg-lines");
-  svg.setAttribute("width", w);
-  svg.setAttribute("height", hgt);
+  svg.setAttribute("width", "100%");
+  svg.setAttribute("height", "100%");
   svg.innerHTML = `<defs>${CG_KINDS.map((k) => `<marker id="cg-arrow-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="cg-m ${k}"/></marker>`).join("")}</defs>`;
   board.append(svg);
 
   const nodeEls = {};
   const detected = [];
   const drawLines = () => {
+    // Include dragged cards and the lower bend of return arrows in the scrollable area.
+    let right = 600, bottom = 200;
+    for (const [id, node] of Object.entries(nodeEls)) {
+      right = Math.max(right, at[id].x + CW);
+      bottom = Math.max(bottom, at[id].y + (node.offsetHeight || CG_H));
+    }
+    board.style.width = (right + 20) + "px";
+    board.style.height = (bottom + 80) + "px";
     for (const el of board.querySelectorAll(".cg-label")) el.remove();
     for (const el of svg.querySelectorAll("path.cg-edge")) el.remove();
     [...g.edges, ...detected].forEach((e, i) => {
@@ -175,6 +183,8 @@ function ctSkillGraph(d, opts = {}) {
     CG.redraw();
   };
   if (opts.extra) cgDetect(groups, g, nodeEls, detected, drawLines);
+  const cardSizes = new ResizeObserver(drawLines);
+  for (const node of Object.values(nodeEls)) cardSizes.observe(node);
   requestAnimationFrame(drawLines);
   cgConditions().then(() => drawLines());
   return h("div", { class: "card stack cg-card" },

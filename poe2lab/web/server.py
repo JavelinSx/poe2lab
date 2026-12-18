@@ -23,6 +23,7 @@ from ..analysis import slotadvice
 from ..analysis.items import add_lines, breakeven, compare
 from ..analysis.skills import available_level, better_supports, build_view as skill_build_view, leveling_view as skill_leveling_view, roles as skill_roles
 from ..analysis.uniques import suggest as suggest_uniques
+from ..analysis import peergear
 from ..analysis.report import MODES, build_report, defence_weights
 from ..analysis.report import score as report_score
 from ..analysis.gradients import metric_changes
@@ -271,9 +272,11 @@ class Session:
             self.ref = None
         self.level = self.engine.info()["level"]
         self.plan = None
+        # No cache key from the previous character may be used for the initial mix.
+        self.cache.clear()
         if not self.bp.damage_mix or _dummy_scenario() is not None:
             _first_damage_mix()
-        self.cache.clear()
+            self.cache.clear()  # the engine now includes the restored mix
         self.assistant = self.toolbox = None
         self._state_of()  # the build as it opened, before an analysis moves anything in the engine
         self.pool.start()
@@ -388,7 +391,7 @@ class Session:
 PERSISTED = {"report", "gear", "skills", "explain", "explain-guide", "skill-roles", "skill-numbers", "triggers",
              "mechanics", "tree", "tree-packages", "jewels", "quests", "leveling-ways", "unmodeled", "conditions",
              "versus", "slot-choice", "slot-advice", "guide-damage-group", "leveling", "questions", "ctor-leveling",
-             "ctor-switch", "dummy-mix-default"}
+             "ctor-switch", "dummy-mix-default", "dummy-skills", "skill-probes", "buff-impact"}
 PRICE_SOURCES = {"unique-prices", "market", "ladder-worn"}
 RECORDED = "@build"  # the reference name of the open build as its file records it (the guide, the gear before edits)
 session = Session()
@@ -963,6 +966,7 @@ def _summary():
             "kind": "pob" if session.path.suffix.lower() == ".xml" else "code",
             # the player's own character (what all this is about) and the build it follows, when there is one
             "main": library.describe_file(session.main) if session.main else None,
+            "characterVersion": hashlib.sha256(session.main.read_bytes()).hexdigest() if session.main else None,
             "pobSource": library.linked_pob(session.path.stem) if session.main else None,
             "guide": library.describe_file(session.path) if session.main else None,
             # the build's own description (PoB's Notes tab): how its author links the skills, when they wrote it
@@ -1035,14 +1039,17 @@ def pob_cancel(job: str):
 
 
 @app.post("/api/pob/characters")
-def pob_characters(job: str, index: int | None = None):
+def pob_characters(job: str, index: int | None = None, target: str | None = None):
     from poe2lab.pobimport import window
     with window.lock:
         result = _errors(lambda: window.request(job, index))
         code = result.pop("code")
         if code:
-            with session.lock:
-                result.update(_add_build("", code))
+            if target is not None:
+                result["updated"] = reload_build(ReloadRequest(code=code, character=True), target)
+            else:
+                with session.lock:
+                    result.update(_add_build("", code))
             window.saved = None
             window.stage = "closed"
         return result
@@ -1073,6 +1080,7 @@ def pob_open(empty: bool = False):
 
 
 class ReloadRequest(BaseModel):
+    character: bool = False
     source: str = ""
     automatic: bool = False
     code: str = ""  # a newer PoB code or pobb.in link for a code build; empty: read the build file again
@@ -1084,6 +1092,8 @@ def reload_build(req: ReloadRequest, build: str | None = None):
     file, a code build takes the new code. Name, profile and main skill stay; the answer says what changed."""
     with session.lock:
         session.require(build)
+        if req.character and (not build or not req.code or session.plan is not None):
+            raise HTTPException(409, "Сначала сохрани или сбрось изменения билда")
         if req.automatic or req.source:
             if not build or req.code or session.plan is not None:
                 raise HTTPException(409, "Сначала сохрани или сбрось изменения билда")
@@ -1102,7 +1112,7 @@ def reload_build(req: ReloadRequest, build: str | None = None):
             _errors(lambda: library.link_pob(name, req.source))
         elif req.code.strip():
             try:  # the character is what changes in the game; the build it follows stays as recorded
-                library.set_main(name, req.code) if session.main else library.replace(name, req.code)
+                library.set_main(name, req.code) if session.main or req.character else library.replace(name, req.code)
             except library.LibraryError as err:
                 raise HTTPException(400, str(err))
         _errors(lambda: session.load(name))
@@ -1134,6 +1144,14 @@ def report(mode: str = "balanced", build: str | None = None):
         session.require(build)
         return _json(session.cached(("report", mode), lambda: build_report(session.engine, session.profile, mode=mode,
                                                                               statdesc_dir=_game_texts("ru"))))
+
+
+def _gear_category(item: dict) -> str:
+    if item["slot"] in ("Ring 1", "Ring 2", "Amulet", "Belt"):
+        return "jewellery"
+    if item["slot"].startswith("Weapon") and item["type"] not in ("Shield", "Focus"):
+        return "weapon"
+    return "armour"
 
 
 @app.get("/api/gear")
@@ -1181,7 +1199,7 @@ def gear(mode: str = "balanced", build: str | None = None):
                     price = prices.get(o["name"]) if prices else None
                     o["price"] = prices.describe(price) if price else None
                 sockets.append(entry)
-            return {"slots": [asdict(p) | {"uncertain": p.uncertain, "prefixes": p.count("Prefix"),
+            return {"slots": [asdict(p) | {"category": _gear_category(items[p.slot]), "uncertain": p.uncertain, "prefixes": p.count("Prefix"),
                                            "suffixes": p.count("Suffix")} for p in plans],
                     "craftPath": path, "sockets": sockets,
                     "prices": {"league": prices.league} if prices else None}
@@ -1424,10 +1442,14 @@ def gear_advice_craft(slot: str, mode: str = "damage", need: int = 3, grade: str
         return _json(session.cached(("advice-craft", slot, mode, need, grade_, top_tiers, main), compute))
 
 
+TRADE_UNITS = {"exalted", "divine", "chaos", "alch", "annul", "regal", "vaal", "aug", "transmute", "mirror"}
+
+
 class AdviceMarket(BaseModel):
+    currency: str | None = None
     slot: str
     mode: str = "damage"
-    status: str = "online"
+    status: str = trade.DEFAULT_STATUS
 
 
 @app.post("/api/gear/advice/market")
@@ -1455,7 +1477,7 @@ def gear_advice_market(req: AdviceMarket):
     if not filters:
         raise HTTPException(400, "у модов этой вещи нет фильтров на сайте торговли")
     searches = _trade_searches(league, [q for q in trade.queries(filters, cat, level, attributes, req.status)
-                                        if q["kind"] == "key"])
+                                        if q["kind"] == "key"], req.currency)
     with session.lock:
         session.require()
         _trade_score(e, cfg, req.slot, searches, prices, req.mode, weights, 0.0)
@@ -1734,6 +1756,18 @@ def mechanics(build: str | None = None):
         return _json({"gaps": m.gaps, "skills": m.skills, "uniques": m.uniques})
 
 
+def _currency_rates(book):
+    """Units per Divine Orb. No estimate when the market has no quote."""
+    rates = {"divine": 1, "exalted": book.exalted_per_divine}
+    names = {"alch":"Orb of Alchemy", "annul":"Orb of Annulment", "aug":"Orb of Augmentation",
+             "transmute":"Orb of Transmutation", "mirror":"Mirror of Kalandra"}
+    for unit in TRADE_UNITS - rates.keys():
+        quote = book.prices.get(unit) or book.get(names.get(unit, unit + " orb"))
+        if quote and quote.divine > 0:
+            rates[unit] = 1 / quote.divine
+    return rates
+
+
 def _unique_prices() -> dict:
     """Uniques' prices on poe.ninja in the chosen league (empty without a connection)."""
     prices = session.prices()
@@ -1743,19 +1777,40 @@ def _unique_prices() -> dict:
         names = session.cached(("unique-prices", prices.league), lambda: ninja.unique_prices(prices.league))
     except OSError:
         return {}
-    return {"league": prices.league, "exaltedPerDivine": prices.exalted_per_divine, "byName": names}
+    return {"league": prices.league, "exaltedPerDivine": prices.exalted_per_divine, "rates": _currency_rates(prices), "byName": names}
 
 
 @app.get("/api/skills")
-def skills_view(view: str = "build", scope: str = "level", build: str | None = None, of: str | None = None):
+def skills_view(view: str = "build", scope: str = "level", build: str | None = None, of: str | None = None,
+                peers: bool = False):
     """The build's skills: each with its support gems and the links between skills ("build"), or when each gem can
     be had and what to socket meanwhile while levelling ("leveling"; of="target": the levelling of the build's
     target - the guide the player follows)."""
     if view not in ("build", "leveling", "uniques", "supports", "explain", "roles"):
         raise HTTPException(400, f"неизвестный вид {view!r}")
+    cohort, counts = None, {}
+    if view == "uniques" and peers:
+        with session.lock:
+            session.require(build)
+            original = session.engine
+            asc = original.info()["ascendancy"]
+            skill = (original.main_skill() or "").removeprefix("Load ")
+            league = ninja.chosen_league() or session.bp.league or None
+        cohort = {"asc": asc, "skill": skill, "total": 0, "league": league, "status": "missing"}
+        if asc and skill:
+            try:
+                found = ladder.search(asc, league, skills=[skill])
+                if league and league != found["league"]:
+                    raise ValueError("League unavailable")
+                counts = {k:v for k,v in found["items"].items() if v > 0 and not k.startswith(("Rare ", "Magic ", "Normal "))}
+                cohort.update(total=found["total"], league=found["league"], status="ok" if counts else "empty")
+            except (OSError, ValueError, StopIteration, KeyError, IndexError):
+                cohort.update(status="offline")
     with session.lock:
         session.require(build)
         e, cfg = session.engine, session.profile.config()
+        if cohort and original is not e:
+            raise HTTPException(409, "Билд изменился / Build changed")
         if view == "roles":
             # what each skill does for the main one (poe2lab.analysis.skills.roles); of="guide": the guide's skills
             if of == "guide" and session.main is not None:
@@ -1777,8 +1832,13 @@ def skills_view(view: str = "build", scope: str = "level", build: str | None = N
                 # levelling: what a character of about this level can wear; on maps every unique
                 cap = session.level + 5 if scope == "level" and session.level and session.level < 65 else None
                 view_data = data
-                data = session.cached(("skills", "uniques", cap), lambda: suggest_uniques(e, cfg, view_data, cap))
-                data = data | {"level": session.level, "prices": _unique_prices()}
+                key = ("skills", "uniques", cap)
+                if counts:
+                    key += (hashlib.sha256(json.dumps(counts, sort_keys=True).encode()).hexdigest(),)
+                data = session.cached(key, lambda: suggest_uniques(e, cfg, view_data, cap, counts))
+                if cohort:
+                    cohort["counts"] = {u["name"]: counts.get(u["name"], 0) for u in data["suggestions"]}
+                data = data | {"level": session.level, "prices": _unique_prices(), "cohort": cohort}
         elif view == "explain":
             # how the build works: the main skill's crit, its mana, the meta gems (poe2lab.analysis.explain); next to
             # the guide's crit when the player's character is in the build
@@ -2342,6 +2402,9 @@ def gem_remove(req: GemEdit):
 
 
 class TreeOptimize(BaseModel):
+    protected: list[int] = Field(default_factory=list)
+    preview: bool = False
+    build: str | None = None
     mode: str = "balanced"
     seed: int | None = None
 
@@ -2351,9 +2414,20 @@ def tree_optimize(req: TreeOptimize):
     if req.mode not in MODES:
         raise HTTPException(400, f"неизвестная цель {req.mode!r}")
     with session.lock:
-        session.require()
-        _plan_start()
-        result = optimize_tree(session.engine, session.profile, req.mode, session.plan["budget"], seed=req.seed)
+        session.require(req.build)
+        engine = session.engine
+        budget = session.plan["budget"] if session.plan else engine.tree_points()
+        if not req.preview:
+            _plan_start()
+        engine.tree_snapshot("before-optimize")
+        try:
+            result = optimize_tree(engine, session.profile, req.mode, budget, seed=req.seed, protected=req.protected)
+        except Exception:
+            engine.tree_restore("before-optimize")
+            raise
+        if req.preview:
+            engine.tree_restore("before-optimize")
+            return _json(result)
         for step in result["steps"]:
             session.plan["log"].append({"action": "swap", "removed": step["removed"], "added": step["added"]})
         _plan_changed()
@@ -2426,9 +2500,9 @@ def new_classes():
 
 # ---- the ladder of poe.ninja: which ascendancies players pick, and a top character's build to start from ----
 
-def _ladder(ascendancy: str | None = None, **filters) -> dict:
+def _ladder(ascendancy: str | None = None, league: str | None = None, **filters) -> dict:
     try:
-        return ladder.search(ascendancy, ninja.chosen_league(), **filters)
+        return ladder.search(ascendancy, league or ninja.chosen_league(), **filters)
     except (OSError, ValueError, StopIteration) as err:
         raise HTTPException(502, f"poe.ninja не отвечает: {err}")
 
@@ -2447,16 +2521,69 @@ LADDER_CHOICES = 20  # the skills, uniques and keystones offered to narrow the l
 
 @app.get("/api/ladder/top")
 def ladder_top(ascendancy: str, limit: int = 12, skill: list[str] = Query([]), item: list[str] = Query([]),
-               keystone: list[str] = Query([])):
+               keystone: list[str] = Query([]), league: str | None = None):
     """The ascendancy's top characters on the ladder (by experience): level, main skill, damage, effective life,
     and each one's page on poe.ninja - all of them with the skills, uniques and keystones given (a build described
     in words: a video's). With what those characters use most, to narrow it down further."""
-    s = _ladder(ascendancy, skills=skill, items=item, keypassives=keystone)
+    s = _ladder(ascendancy, league=league, skills=skill, items=item, keypassives=keystone)
     common = lambda counts, skip=(): [{"name": k, "count": v} for k, v in sorted(counts.items(), key=lambda kv: -kv[1])  # noqa: E731
                                       if v and not k.startswith(skip)][:LADDER_CHOICES]
     return {"league": s["league"], "total": s["total"], "characters": s["characters"][:max(1, min(limit, 50))],
             "skills": common(s.get("skills", {})), "uniques": common(s.get("items", {}), ("Rare ", "Magic ", "Normal ")),
             "keystones": common(s.get("keystones", {}))}
+
+
+class PeerGear(BaseModel):
+    build: str
+    skills: list[str] = Field(default_factory=list)
+    currency: str = "exalted"
+    budget: float | None = Field(default=None, gt=0, le=1e9)
+    order: str = "all"
+    weapon: bool = False
+
+
+@app.post("/api/gear/peers")
+def peer_gear(req: PeerGear):
+    if req.order not in ("all","level","dps") or req.currency not in TRADE_UNITS or len(req.skills)>4:
+        raise HTTPException(400, "Invalid gear filters")
+    with session.lock:
+        session.require(req.build)
+        engine = session.engine
+        asc = engine.info()["ascendancy"]
+        if not asc:
+            raise HTTPException(400, "Сначала выбери возвышение / Choose an ascendancy first")
+        league = ninja.chosen_league() or session.bp.league or None
+        weapon = engine.equipped_bases().get("Weapon 1",{}).get("type")
+        bases = None
+        if req.weapon:
+            if not weapon:
+                raise HTTPException(400, "Нет основного оружия / No primary weapon")
+            bases = {b["name"] for b in session.cached(("item-bases",),engine.item_bases) if b["type"]==weapon}
+    try:
+        found = ladder.search(asc, league, skills=req.skills)
+        if league and found["league"]!=league:
+            raise HTTPException(404, "Лига недоступна на poe.ninja / League unavailable")
+        group = (peergear.sample(found,league,req.order,bases) if req.order!="all" or req.weapon else found)
+    except (OSError,ValueError,StopIteration) as err:
+        raise HTTPException(502,f"poe.ninja · {err}")
+    with session.lock:
+        session.require(req.build)
+        if engine is not session.engine:
+            raise HTTPException(409,"Билд изменился / Build changed")
+        rates = session.prices() if group["total"] else None
+        unit = 1 if req.currency=="divine" else None
+        if rates and rates.league==found["league"]:
+            unit = _currency_rates(rates).get(req.currency)
+        prices = {}
+        if unit and group["total"]:
+            quotes = session.cached(("unique-prices",found["league"]),lambda:ninja.unique_prices(found["league"]))
+            prices = {k:v["div"]*unit for k,v in quotes.items() if v["div"]>0}
+        with engine.kept_main():
+            result = peergear.evaluate(engine,session.profile.config(),session.cached("unique-catalog",engine.unique_catalog),
+                                       group,prices,req.budget) if group["total"] else {"rows":[],"combos":[]}
+        return _json(result | {"league":found["league"],"asc":asc,"total":group["total"],"found":found["total"],
+                               "weapon":weapon,"priced":bool(prices),"profiles":group.get("profiles"),
+                               "bases":group.get("bases",[]),"mods":group.get("mods",[])})
 
 
 class LadderTake(BaseModel):
@@ -3207,12 +3334,13 @@ def skill_buffs(build: str | None = None):
 
 
 class TradeRequest(BaseModel):
+    currency: str | None = None
     slot: str
     mode: str = "balanced"
     budget: float | None = None
     build: str | None = None
     threshold: float = 15.0  # how much better (score points, % of the build) an item must be to be offered
-    status: str = "online"  # sellers online now; "available": also instant buyout listings
+    status: str = trade.DEFAULT_STATUS
 
 
 @app.post("/api/trade/search")
@@ -3248,33 +3376,31 @@ def trade_search(req: TradeRequest):
         raise HTTPException(400, "не нашёл, по каким модам искать: PoB не видит у слота ценных модов")
 
     queries = trade.queries(mods, cat, level, attributes, req.status)
-    if req.budget is not None:
-        if not 0 < req.budget <= 1e9:
-            raise HTTPException(400, "Invalid budget")
-        for query in queries:
-            filters = query["body"]["query"].setdefault("filters", {})
-            filters.setdefault("trade_filters", {}).setdefault("filters", {})["price"] = {
-                "option": "exalted", "max": req.budget}
-    searches = _trade_searches(league, queries)
+    if req.budget is not None and not 0 < req.budget <= 1e9:
+        raise HTTPException(400, "Invalid budget")
+    unit = req.currency or ("exalted" if req.budget is not None else None)
+    searches = _trade_searches(league, queries, unit, req.budget)
     with session.lock:
-        session.require()
-        _trade_score(e, cfg, req.slot, searches, prices, req.mode, weights, req.threshold)
-        if req.budget is not None:
-            for search in searches:
-                for row in search["items"]:
-                    price = row.get("price") or {}
-                    cost = price.get("amount") if price.get("currency") == "exalted" else price.get("ex")
-                    if row["better"] and cost and 0 < cost <= req.budget and row["score"] > 0:
-                        row.update(cost=cost, efficiency=row["score"] / cost)
+        session.require(req.build)
+        _trade_score(e, cfg, req.slot, searches, prices, req.mode, weights, req.threshold, req.budget, unit)
     return _json({"slot": req.slot, "league": league, "threshold": req.threshold, "status": req.status,
                   "searches": searches})
 
 
-def _trade_searches(league: str, queries: list[dict]) -> list[dict]:
+def _trade_searches(league: str, queries: list[dict], currency=None, budget=None) -> list[dict]:
     """The searches run on the trade site (fewer of the mods when nothing has them all) and their cheapest
     listings read."""
+    if currency is not None and currency not in TRADE_UNITS:
+        raise HTTPException(400, "Unknown trade currency")
     searches = []
     for q in queries:
+        if currency:
+            for body in [q["body"], *(b for _, b in q["relaxed"])]:
+                filters = body["query"].setdefault("filters", {})
+                price = {"option": currency}
+                if budget is not None:
+                    price["max"] = budget
+                filters.setdefault("trade_filters", {}).setdefault("filters", {})["price"] = price
         entry = {"kind": q["kind"], "mods": q["mods"], "relaxed": False, "total": 0, "url": None, "items": [],
                  "error": None}
         try:
@@ -3284,14 +3410,16 @@ def _trade_searches(league: str, queries: list[dict]) -> list[dict]:
                     break
                 found, entry["relaxed"] = trade.search(league, body), n
             entry["total"], entry["url"] = found.get("total", 0), trade.search_url(league, found["id"])
-            entry["listings"] = trade.fetch(found["id"], found.get("result", [])[:trade.FETCH])
+            listings = trade.fetch(found["id"], found.get("result", [])[:trade.FETCH])
+            entry["listings"] = [x for x in listings if not currency or
+                                 ((x.get("listing") or {}).get("price") or {}).get("currency") == currency]
         except trade.TradeError as err:
             entry["error"] = str(err)
         searches.append(entry)
     return searches
 
 
-def _trade_score(e, cfg: dict, slot: str, searches: list[dict], prices, mode: str, weights, threshold: float):
+def _trade_score(e, cfg: dict, slot: str, searches: list[dict], prices, mode: str, weights, threshold: float, budget=None, currency="exalted"):
     """Each listing of the searches put on the build in the slot by PoB: its changes and score, the attributes it
     needs and the character lacks, better by the threshold or not; the better ones first, cheapest first."""
     if session.engine is not e:  # another build, or the same one read again: its numbers are not these
@@ -3320,8 +3448,107 @@ def _trade_score(e, cfg: dict, slot: str, searches: list[dict], prices, mode: st
             row["unmet"] = [a for a in ("Str", "Dex", "Int")
                             if new.get(f"Req{a}", 0) - new.get(a, 0) > max(base.get(f"Req{a}", 0) - base.get(a, 0), 0)]
             row["better"] = row["score"] >= threshold and not row["unmet"]
+            if budget and row["better"] and row["score"] > 0:
+                price = row.get("price") or {}
+                cost = price.get("amount") if price.get("currency") == currency else None
+                if cost and 0 < cost <= budget:
+                    identity = listing.get("id") or it.get("id") or hashlib.sha256(text.encode()).hexdigest()
+                    key = hashlib.sha256(f"{currency}:{slot}:{identity}:{cost}".encode()).hexdigest()
+                    pool = session.cache.setdefault(("trade-candidates", currency), {})
+                    pool[key] = (slot, identity, cost, text, row["score"])
+                    row.update(candidate=key, cost=cost, efficiency=row["score"]/cost)
+                    if len(pool) > 2500:
+                        pool.pop(next(iter(pool)))
             entry["items"].append(row)
         entry["items"].sort(key=lambda r: (not r["better"], (r["price"] or {}).get("ex") or 1e9))
+
+
+class BudgetPlan(BaseModel):
+    limits: dict[str, float] | None = None
+    ranking: str = "score"
+    currency: str = "exalted"
+    build: str
+    mode: str
+    budget: float = Field(gt=0, le=1e9)
+    candidates: list[str]
+    keep_resists: bool = True
+
+
+@app.post("/api/trade/plan")
+def trade_plan(req: BudgetPlan):
+    """Shortlist by individual score, then equip each candidate set in PoB temporarily."""
+    if req.limits is not None and (set(req.limits) != {"weapon","armour","jewellery"}
+            or any(not 0 <= v <= req.budget for v in req.limits.values())
+            or not 0 < sum(req.limits.values()) <= req.budget + 1e-8):
+        raise HTTPException(400, "Проверь распределение бюджета / Invalid budget allocation")
+    if req.ranking not in ("score", "efficiency") or req.mode not in MODES or not 1 <= len(req.candidates) <= 500:
+        raise HTTPException(400, "Invalid trade shortlist")
+    with session.lock:
+        session.require(req.build)
+        pool = session.cache.get(("trade-candidates", req.currency), {})
+        groups = {item["slot"]:_gear_category(item) for item in session.engine.equipped_item_details()}
+        def priority(value, cost):
+            return value / cost if req.ranking == "efficiency" and cost else value
+        slots = {}
+        for key in dict.fromkeys(req.candidates):
+            if key not in pool:
+                raise HTTPException(409, "Повтори поиск после изменения билда / Repeat search after build changes")
+            slot, identity, cost, _, score = pool[key]
+            if slot not in groups or (req.limits and cost > req.limits[groups[slot]]):
+                continue
+            slots.setdefault(slot, []).append((key, identity, cost, score))
+        # Keep both high-scoring and low-cost partial sets so cheaper paths can still grow.
+        states = [(0., 0., (), frozenset())]
+        for slot, offers in slots.items():
+            category = groups[slot]
+            expanded = list(states)
+            for spent, value, keys, used in states:
+                remaining = req.budget - spent
+                if req.limits:
+                    subtotal = sum(pool[k][2] for k in keys if groups[pool[k][0]] == category)
+                    remaining = min(remaining, req.limits[category] - subtotal)
+                for key, identity, cost, gain in offers:
+                    if cost <= remaining + 1e-8 and identity not in used:
+                        expanded.append((spent+cost, value+gain, keys+(key,), used | {identity}))
+            ranked = sorted(expanded, key=lambda x: (-priority(x[1], x[0]), x[0]))
+            frontier, cheapest = [], float("inf")
+            for row in ranked:
+                if row[0] < cheapest:
+                    frontier.append(row)
+                    cheapest = row[0]
+            states = list(dict.fromkeys(ranked[:80] + frontier[:80] + frontier[-40:]))
+        engine, profile = session.engine, session.profile
+        cfg = profile.config()
+        base = engine.what_if(config=cfg)
+        weights = defence_weights(survivable_hits(engine, profile))
+        best, checked = None, 0
+        singles = [((k,),cost) for offers in slots.values() for k,_,cost,_ in offers if cost <= req.budget]
+        choices = [(keys,cost) for cost,_,keys,_ in states if len(keys)>1][:36]
+        choices.extend(sorted(singles,key=lambda x:-priority(pool[x[0][0]][4],x[1]))[:12])
+        for keys, cost in choices:
+            try:
+                with engine.swapped_items({pool[k][0]:pool[k][3] for k in keys}):
+                    new = engine.what_if(config=cfg)
+            except PobError:
+                continue
+            checked += 1
+            if any(new.get(k, 0) < min(0, base.get(k, 0)) for k in ("SpiritUnreserved", "ManaUnreserved")):
+                continue
+            if any(new.get("Req"+a,0)-new.get(a,0)>max(0,base.get("Req"+a,0)-base.get(a,0)) for a in ("Str","Dex","Int")):
+                continue
+            resist = {k:new[k+"Resist"]-base[k+"Resist"] for k in ("Fire","Cold","Lightning","Chaos")
+                      if k+"Resist" in new and k+"Resist" in base}
+            if req.keep_resists and any(v < -0.01 for v in resist.values()):
+                continue
+            changes = metric_changes(new,base)
+            value = report_score(SimpleNamespace(one=changes),req.mode,weights)
+            if value > 0 and (best is None or (priority(value,cost),-cost) > (priority(best["score"],best["cost"]),-best["cost"])):
+                best = dict(keys=keys,cost=cost,score=value,changes=changes,resist=resist,
+                            attributes={k:new.get(k,0)-base.get(k,0) for k in ("Str","Dex","Int")})
+        if best and req.limits:
+            best["spent"] = {cat:sum(pool[k][2] for k in best["keys"] if groups[pool[k][0]] == cat)
+                             for cat in req.limits}
+        return _json(dict(best=best,checked=checked))
 
 
 def _profile_path() -> Path:
@@ -3716,18 +3943,22 @@ class QuestAnswer(BaseModel):
 
 
 @app.post("/api/quests")
-def quests_save(req: QuestAnswer, mode: str = "balanced", build: str | None = None):
-    """The reward the player took (or not): kept in the build profile and set in PoB, so every number counts it."""
+def quests_save(req: QuestAnswer | list[QuestAnswer], mode: str = "balanced", build: str | None = None):
+    """Validate the entire selection before updating the profile and PoB once."""
     with session.lock:
         session.require(build)
-        if not quest_rewards.valid(session.engine.quest_rewards(), req.var, req.value):
+        answers = req if isinstance(req, list) else [req]
+        rows = session.engine.quest_rewards()
+        if mode not in MODES or not answers or any(
+                not quest_rewards.valid(rows, answer.var, answer.value) for answer in answers):
             raise HTTPException(400, "нет такой награды или варианта")
+        values = {answer.var: answer.value for answer in answers}
         path = _profile_path()
         raw = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-        raw["quests"] = (raw.get("quests") or {}) | {req.var: req.value}
+        raw["quests"] = (raw.get("quests") or {}) | values
         path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
         session.bp.quests = raw["quests"]
-        session.engine.set_config_input({req.var: req.value})
+        session.engine.set_config_input(values)
         session.cache.clear()  # every number moves with it
         session.ref = None  # a reference build opens with the profile again
         session.assistant = session.toolbox = None
@@ -4052,27 +4283,36 @@ def _set_damage_mix(mix: list[dict]):
     session.ref = None  # the guide counted the same way: opened anew with the profile
 
 
+def _layout_key(layout: dict | None) -> str:
+    # Preserve skill order: it breaks ties in the rotation. The layout is separate
+    # from the profile, so moving a dummy must not invalidate unrelated reports.
+    return hashlib.sha256(json.dumps(layout, separators=(",", ":")).encode()).hexdigest()
+
+
 def _first_damage_mix(strict=False):
-    """A build whose dummy the player has not run yet: its layout (the page's, or the default pack of 20) run once
-    and its skills' shares used - kept with the results (found again after a restart), not in the profile: the
-    profile has the player's own dummy only (/api/dummy/calc)."""
+    """Restore the initial damage shares, without writing defaults into the profile."""
+    saved = _dummy_scenario()
+    key = ("dummy-mix-default", _layout_key(saved))
+
     def compute():
-        with dummy.keep_main(session.engine):
-            catalogue = dummy.skills(session.engine, _game_texts("ru"))
-            layout = _dummy_scenario() or dummy.default_scenario(catalogue)
-            scenario = _with_graph(layout, catalogue) | {
-                "config": session.profile.config()}
-            try:
-                result = dummy.calc(session.engine, scenario, catalogue)
-            except Exception as err:  # noqa: BLE001 - without it the main skill's damage is every number's, as before
-                if strict:
-                    raise
-                log.warning("dummy mix: %s", err)
-                return []
-            return [{k: m[k] for k in ("name", "group", "index", "dps", "share", "coef")}
-                    for m in dummy.mix_of(session.engine, catalogue, result, session.profile.config())]
-    session.bp.damage_mix = compute()
-    apply_damage_mix(session.engine, session.bp.damage_mix)
+        catalogue = _dummy_catalogue()
+        layout = saved or dummy.default_scenario(catalogue)
+        scenario = _with_graph(layout, catalogue) | {"config": session.profile.config()}
+        result = dummy.calc(session.engine, scenario, catalogue)
+        return [{k: m[k] for k in ("name", "group", "index", "dps", "share", "coef")}
+                for m in dummy.mix_of(session.engine, catalogue, result, session.profile.config())]
+
+    try:
+        # Keep failures outside cached(): a transient PoB error must never become
+        # the saved empty rotation on the next launch.
+        mix = session.cached(key, compute)
+    except Exception as err:
+        if strict:
+            raise
+        log.warning("dummy mix: %s", err)
+        mix = []
+    session.bp.damage_mix = mix
+    apply_damage_mix(session.engine, mix)
 
 
 @app.get("/api/dummy/skills")
@@ -4101,29 +4341,75 @@ class DummyScenario(BaseModel):
 
 
 @app.post("/api/dummy/calc")
-def dummy_calc(req: DummyScenario, build: str | None = None, preview: bool = False):
+def dummy_calc(req: DummyScenario, build: str | None = None, preview: bool = False, replay: bool = False,
+               breakdown: bool = False):
     """The build's damage per second on the scenario's dummies (poe2lab.analysis.dummy.calc). The layout is kept for
     the build, and its skills' shares become every number's damage when they moved (mixChanged: count all anew)."""
     if len(req.scenario.get("dummies") or []) > 60:
         raise HTTPException(400, "не больше 60 манекенов")
     with session.lock:
         session.require(build)
+        # Keep one full fight and one selected-skill replay separately. Skip
+        # transient scoring requests (rotation, position and skill comparisons).
+        replay_key = "dummy-trial" if preview else "dummy-last"
+        if not preview or (replay and not breakdown):
+            layout_key = _layout_key(req.scenario)
+            state = session._state_of()
+            if state and (preview or _dummy_scenario() == req.scenario):
+                kept = resultcache.get(state, replay_key)
+                if kept is not resultcache.MISS:
+                    snapshot, _ = kept
+                    if snapshot["layout"] == layout_key:
+                        if preview:
+                            return _json(snapshot["result"])
+                        return _json(snapshot["result"] | {"mix": session.bp.damage_mix, "mixChanged": False})
         with dummy.keep_main(session.engine):
             catalogue = _dummy_catalogue()
             # the enemy the build is counted against (its Rage, its map) under the dummy's own settings
             # the author's canvas on it (its arrows and conditions), then the enemy's config
             scenario = _with_graph(req.scenario, catalogue)
-            result = dummy.calc(session.engine, scenario | {"config": session.profile.config(), "_record": not preview}, catalogue)
+            result = dummy.calc(session.engine, scenario | {"config": session.profile.config(), "_record": not preview or replay}, catalogue)
+            if preview and breakdown:
+                return _json({"skills": [{"id":row["id"], "dps":row["dps"]} for row in result["skills"]]})
+            if preview and replay:
+                if state:
+                    resultcache.put(state, replay_key, {"layout": layout_key, "result": result})
+                return _json(result)
             if preview:
                 return _json({"total": result["total"], "best": result["best"]})
             mix = dummy.mix_of(session.engine, catalogue, result, session.profile.config())
-        _dummy_path().write_text(json.dumps(req.scenario, ensure_ascii=False), encoding="utf-8")
+        journal.write_atomic(_dummy_path(), json.dumps(req.scenario, ensure_ascii=False))
         changed = dummy.mix_changed(session.bp.damage_mix, mix)
         if changed:
             _set_damage_mix(mix)
             session.cache.clear()  # every damage number moves with it
             session.assistant = session.toolbox = None
-        return _json(result | {"mix": session.bp.damage_mix, "mixChanged": changed, "graph": scenario.get("graph") or []})
+        result = result | {"graph": scenario.get("graph") or []}
+        # A new mix changes the profile and engine signature. Save against the
+        # committed state so it can also supply the initial shares on reopening.
+        state = session._state_of()
+        if state:
+            resultcache.put(state, ("dummy-mix-default", layout_key), session.bp.damage_mix)
+            resultcache.put(state, replay_key, {"layout": layout_key, "result": result})
+        return _json(result | {"mix": session.bp.damage_mix, "mixChanged": changed})
+
+
+@app.post("/api/dummy/guide")
+def dummy_guide(req: DummyScenario, build: str):
+    with session.lock:
+        session.require(build)
+        if not session.main or not 1 <= len(req.scenario.get("dummies", [])) <= 60:
+            raise HTTPException(400, "Для сравнения нужны персонаж, гайд и цели")
+        guide = _guide_engine()
+        with dummy.keep_main(guide):
+            catalogue = dummy.skills(guide, _game_texts("ru"))
+            scenario = dummy.default_scenario(catalogue)
+            for key in ("level", "dummies", "char", "always", "rotation"):
+                if key in req.scenario:
+                    scenario[key] = req.scenario[key]
+            scenario = _with_graph(scenario, catalogue)
+            result = dummy.calc(guide, scenario | {"config":session.profile.config()}, catalogue)
+            return _json({"total":result["total"], "best":result["best"]})
 
 
 class DummyCheck(BaseModel):
