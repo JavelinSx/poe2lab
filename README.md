@@ -1,52 +1,95 @@
 # poe2lab · Path of Exile 2
 
-**RU** Локальный помощник для новичков и авторов билдов. Показывает, откуда берутся урон и защита, и помогает сравнить улучшения до покупки. Расчёты выполняет Path of Building.
+**RU** Локальный помощник для Windows. Импортируйте персонажа, найдите слабые места и проверьте в Path of Building, что даст замена вещи, камня или пассивного умения.
 
-**EN** A local build planner for new players and guide authors. See what drives your damage and defences, then compare upgrades before buying them. Powered by Path of Building.
+**EN** A local Windows app for Path of Exile 2. Import your character, find weak spots and use Path of Building to compare gear, gems and passives before you commit.
 
-[Скачать ZIP · Download ZIP](https://github.com/JavelinSx/poe2lab/archive/refs/heads/master.zip) · [Руководство](GUIDE.md) · [Установка, CLI и MCP](docs/SETUP.md) · [Галерея · Screenshots](docs/SCREENSHOTS.md)
+**[Скачать ZIP · Download ZIP](https://github.com/JavelinSx/poe2lab/archive/refs/heads/master.zip)** · [Руководство](GUIDE.md) · [Галерея · Screenshots](docs/SCREENSHOTS.md) · [Установка, CLI и MCP](docs/SETUP.md)
 
-**Windows** — Распакуйте в короткий путь, например `C:\poe2lab`, и запустите **`start.bat`**. Интерфейс откроется в браузере.
+![Обзор персонажа и рекомендации · Character overview and recommendations](docs/img/tour/01-overview.png)
 
-Extract to a short path such as `C:\poe2lab` and run **`start.bat`**. The app opens in your browser.
+## Первый запуск · Quick start
 
-![Обзор билда · Build overview](docs/img/01-overview.png)
+| Шаг | Русский | English |
+| --- | --- | --- |
+| 1 | Распакуйте ZIP в короткий путь, например `C:\poe2lab`. Запустите **`start.bat`**. | Extract the ZIP to a short path such as `C:\poe2lab`. Run **`start.bat`**. |
+| 2 | В браузере вставьте код PoB, ссылку pobb.in или Maxroll. Для импорта из игры нажмите **Связать с PoB**. | In the browser, paste a PoB code, pobb.in link or Maxroll link. For a character from the game, choose **Connect to PoB**. |
+| 3 | Если PoB запросит вход, авторизуйтесь в браузере. Оставьте PoB открытым, выберите героя и нажмите **Импорт**. | If PoB requests sign-in, authorize it in your browser. Keep PoB open, select your character and click **Import**. |
+| 4 | В **Обзоре** нажмите **Проверить билд**. Отметьте полученные награды за квесты и нажмите **Пересчитать** один раз. | In **Overview**, click **Check build**. Mark the quest rewards you have collected, then click **Recalculate** once. |
 
-## Импорт · Import
+![Импорт билда и подключение PoB · Build import and PoB connection](docs/img/tour/11-connect.png)
 
-**RU** Вставьте код PoB или ссылку pobb.in / Maxroll. Для импорта из игры нажмите **Связать с PoB**, пройдите авторизацию через отдельное окно PoB и браузер, выберите персонажа и нажмите **Импорт**. Для локальных сборок можно связать файл PoB и обновлять билд после сохранения.
+<details>
+<summary><b>Персонаж и гайд · Character and guide</b></summary>
 
-**EN** Paste a PoB code or a pobb.in / Maxroll link. To load a character, connect to PoB, sign in through the separate PoB window and browser, select a character and click **Import**. You can also link a local PoB file to sync saved changes.
+**RU** Чтобы сравнить персонажа с гайдом, откройте гайд и добавьте героя через меню билда. При следующем обновлении нажмите **Обновить из PoB**. Программа запомнит имя и лигу для этого билда. Сохранённый гайд останется прежним. Локальный файл PoB можно привязать к билду для обновления после сохранения.
 
-![Стартовая панель · Import bar](docs/img/11-connect.png)
+**EN** To compare a character with a guide, open the guide and add your character from its build menu. Use **Update from PoB** next time. The app remembers the name and league for this build and keeps the original guide. You can also link a local PoB file to sync changes after saving.
 
-![Пример выбора персонажа · Example character list](docs/img/12-characters.png)
+![Пример выбора героя · Example character selection](docs/img/tour/12-characters.png)
 
-## Возможности · Features
+</details>
+
+## Снаряжение · Gear
+
+**RU** Введите бюджет, выберите валюту и способ покупки. По умолчанию поиск показывает **мгновенный выкуп**. Для обмена через чат выберите продавцов онлайн. Нажмите **Подобрать замену**, затем **Распределить бюджет**, чтобы PoB проверил несколько вещей вместе.
+
+**EN** Enter a budget, choose a currency and select a purchase method. **Instant buyout** is the default. Choose online sellers for in-person trades. Click **Find upgrades**, then **Allocate budget** to evaluate combinations in PoB.
+
+![Пример бюджета на 50 божественных сфер. Оружие 30, броня 10, бижутерия 10 · Example budget of 50 Divine Orbs. Weapons 30, armour 10, jewellery 10](docs/img/budget.svg)
+
+**RU** Лимит категории действует на все её слоты вместе. В этом примере на оба кольца, амулет и пояс можно потратить до 10 сфер суммарно. Можно задать свои суммы или использовать единый бюджет.
+
+**EN** Each category shares one limit across its slots. In this example both rings, the amulet and the belt share 10 Divine Orbs. You can edit the split or use one shared budget.
+
+| Подбор экипировки · Gear upgrades | Сравнение вещей · Item comparison |
+| --- | --- |
+| [![Снаряжение · Gear](docs/img/tour/03-gear.png)](docs/img/tour/03-gear.png) | [![Сравнение · Comparison](docs/img/tour/04-compare.png)](docs/img/tour/04-compare.png) |
+
+### Что носят похожие персонажи · Similar builds on poe.ninja
+
+**RU** Программа определит возвышение по билду. Выберите основное умение в фильтре. В разделе **«Уники под твои скиллы»** частота показывает, сколько похожих персонажей носит предмет. Изменения DPS и защиты PoB рассчитывает для вашего билда. Для разбора пар уников, редких баз и свойств выберите сортировку по уровню или DPS. Подробный разбор ограничен 10 доступными профилями.
+
+**EN** The app reads your ascendancy from the build. Select a main skill to narrow the results. **Uniques for your skills** shows how common each item is among similar characters, alongside PoB's estimate for your own damage and defences. Sort by level or DPS to inspect unique pairs, rare bases and modifiers in up to 10 available profiles.
+
+## Умения и манекен · Skills and training dummy
+
+**RU** На канвасе назначьте роли умениям и проверьте связи между ними. Пунктир показывает предполагаемые взаимодействия. На манекене выберите конкретное умение или всю ротацию. Сравните первые 3 секунды боя с периодом 10–20 секунд и проверьте, где не хватает маны или зарядов.
+
+**EN** Assign skill roles on the canvas and inspect the links. Dashed arrows indicate suggested interactions. On the dummy, select a single skill or the full rotation. Compare the opening 3 seconds with seconds 10–20 and inspect waits for mana, charges and reloads.
+
+![Манекен с неподвижными целями · Training dummy with stationary targets](docs/img/tour/13-arena.png)
+
+> **RU** Манекен моделирует бой. Эффекты без точного времени попаданий учитываются по среднему урону.
+> **EN** The dummy simulates combat. Effects without hit timestamps contribute their average damage.
+
+## Дерево и прокачка · Passive tree and leveling
+
+**RU** Задайте число доступных очков, сравните пути по приросту DPS за очко и защитите важные узлы от снятия. Посмотрите результат оптимизации до применения в плане.
+
+**EN** Set a point budget, rank paths by DPS per point and protect key passives. Preview the changes before applying them to your plan.
+
+| Дерево · Passive tree | План изменений · Planned changes |
+| --- | --- |
+| [![Пассивные умения · Passives](docs/img/tour/05-tree.png)](docs/img/tour/05-tree.png) | [![План дерева · Tree plan](docs/img/tour/06-tree-plan.png)](docs/img/tour/06-tree-plan.png) |
+
+<details>
+<summary><b>Другие возможности · More features</b></summary>
 
 | Русский | English |
 | --- | --- |
-| **Разбор билда** — источники DPS, защита, слабые места и механики умений | **Build analysis** — DPS breakdown, defences, weak spots and skill mechanics |
-| **Скиллы** — связи камней, поддержки, триггеры и условия срабатывания | **Skills** — gem links, supports, triggers and conditions |
-| **Экипировка** — сравнение предметов, крафт и поиск улучшений на торговле | **Gear** — item comparisons, crafting and trade searches |
-| **Дерево** — пассивные умения, восхождение и маршруты за заданное число очков | **Tree** — passives, ascendancies and paths within a point budget |
-| **Прокачка и конструктор** — от первых уровней до финальной сборки, заметки и обмен гайдами | **Leveling and guide editor** — plan early levels through endgame, annotate and share builds |
-| **Эндгейм** — Атлас, фарм, фильтр добычи и сравнение с игроками poe.ninja | **Endgame** — Atlas, farming, loot filters and poe.ninja comparisons |
-| **Ассистент** — необязательный локальный или облачный ИИ, подключение через MCP | **Assistant** — optional local or cloud AI and MCP integration |
+| [Разбор урона](docs/img/tour/02-damage.png) — что усиливает выбранное умение | [Damage breakdown](docs/img/tour/02-damage.png) — see which modifiers help your skill |
+| [Механики](docs/img/tour/08-mechanics.png) — поддержки, триггеры и условия | [Mechanics](docs/img/tour/08-mechanics.png) — supports, triggers and conditions |
+| [Профиль](docs/img/tour/09-profile.png) — награды и настройки расчёта | [Profile](docs/img/tour/09-profile.png) — rewards and calculation settings |
+| [Конструктор](GUIDE.md#конструктор-объяснить-свой-билд-игрокам) — этапы прокачки и заметки к гайду | Guide editor — leveling stages and build notes |
+| [Лут-фильтр](docs/img/tour/07-loot.png), Атлас и планирование фарма | [Loot filters](docs/img/tour/07-loot.png), Atlas and farming plans |
+| [Ассистент](docs/img/tour/10-assistant.png) — локальные и облачные модели, интеграция MCP | [Assistant](docs/img/tour/10-assistant.png) — optional local or cloud AI and MCP |
 
-| Урон · Damage | Экипировка · Gear |
-| --- | --- |
-| ![DPS](docs/img/02-damage.png) | ![Gear](docs/img/03-gear.png) |
-| **Дерево · Passive tree** | **Механики · Mechanics** |
-| ![Tree](docs/img/05-tree.png) | ![Mechanics](docs/img/08-mechanics.png) |
+</details>
 
-## Манекен · Training dummy
+**RU** Билды и последние расчёты хранятся локально. Для первого запуска, входа через PoB, рыночных данных и облачного ИИ нужен интернет. На части скриншотов показаны предыдущие версии интерфейса.
 
-**RU** Расставьте неподвижные цели, раскройте настройки нужного умения и сравните два варианта по карте урона и повтору боя.
-
-**EN** Place stationary targets, expand a skill to tune its settings and compare two setups using the damage heatmap and combat replay.
-
-![Манекен и умения · Training dummy and skills](docs/img/13-arena.png)
+**EN** Builds and cached results stay on your computer. Initial setup, PoB sign-in, market data and cloud AI require internet access. Some screenshots show earlier layouts.
 
 ## License · Лицензия
 

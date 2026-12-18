@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 192" width="1060" height="192" font-family="Segoe UI, Arial, sans-serif">
+  <title>Бюджет на экипировку · Gear budget — 50 Divine Orbs</title>
+  <rect width="1060" height="192" rx="14" fill="#141921"/>
+  <g fill="#f3cf86" font-size="25" font-weight="600">
+    <text x="30" y="46">Бюджет на экипировку · Gear budget</text>
+    <text x="1030" y="46" text-anchor="end">50 DIV</text>
+  </g>
+  <rect x="32" y="70" width="596" height="55" rx="6" fill="#71d7c3"/>
+  <g text-anchor="middle">
+    <text x="330" y="106" fill="#141921" font-weight="700" font-size="24">30 DIV</text>
+    <text x="330" y="159" fill="#edf1f8" font-size="17">Оружие · Weapons</text>
+  </g>
+  <rect x="632" y="70" width="196" height="55" rx="6" fill="#90bbff"/>
+  <g text-anchor="middle">
+    <text x="730" y="106" fill="#141921" font-weight="700" font-size="24">10 DIV</text>
+    <text x="730" y="159" fill="#edf1f8" font-size="17">Броня · Armour</text>
+  </g>
+  <rect x="832" y="70" width="196" height="55" rx="6" fill="#efbf70"/>
+  <g text-anchor="middle">
+    <text x="930" y="106" fill="#141921" font-weight="700" font-size="24">10 DIV</text>
+    <text x="930" y="159" fill="#edf1f8" font-size="17">Бижутерия · Jewellery</text>
+  </g>
+</svg>
