@@ -65,6 +65,12 @@
 
 ## Дерево и прокачка · Passive tree and leveling
 
+![Подсказки на дереве пассивных умений · Passive tree with DPS and defence estimates](docs/img/tour/14-passive-tree.png)
+
+**RU** Включите **«Подсказки»**. Программа автоматически рассчитает эффект пути до каждой предложенной ноды для вашего билда. На выделенном пути мечи показывают **+7,2% DPS**, щит — **+15,8% защиты**. Обычно щит показывает эффективный запас здоровья (EHP). Если EHP почти не меняется, вместо него может отображаться прирост максимального выдерживаемого удара или восстановления. Наведите курсор на ноду, чтобы увидеть подробности.
+
+**EN** Turn on **Hints** to automatically estimate each suggested path for your build. The highlighted path shows **+7.2% DPS** (swords) and **+15.8% defence** (shield). The shield normally shows effective health (EHP). If EHP barely changes, it can show a gain in maximum hit taken or recovery instead. Hover over the node for details.
+
 **RU** Задайте число доступных очков, сравните пути по приросту DPS за очко и защитите важные узлы от снятия. Посмотрите результат оптимизации до применения в плане.
 
 **EN** Set a point budget, rank paths by DPS per point and protect key passives. Preview the changes before applying them to your plan.
