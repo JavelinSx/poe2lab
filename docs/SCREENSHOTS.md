@@ -1,5 +1,7 @@
 # poe2lab в картинках
 
+[English screenshots and guide](SCREENSHOTS.en.md)
+
 Короткий тур по интерфейсу: скрин каждой вкладки и что где находится. Подробности по каждой вкладке —
 в [руководстве](../GUIDE.md#4-вкладки). На скринах — публичные билды: Титан
 ([pobb.in/nbE_LaELwqqM](https://pobb.in/nbE_LaELwqqM)) и Монах ([pobb.in/vdObLGtT-Fx1](https://pobb.in/vdObLGtT-Fx1)).
